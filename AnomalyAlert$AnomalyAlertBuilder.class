@@ -1,0 +1,117 @@
+package com.facetrack.service;
+
+import org.springframework.stereotype.Service;
+import jakarta.annotation.PostConstruct;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+public class FaceRecognitionService {
+
+    // ── Tuned specifically for DJL face_feature (MobileFaceNet/ArcFace) ──
+    // Same person cosine similarity: typically 0.30 – 0.65
+    // Different person cosine similarity: typically 0.00 – 0.25
+    private static final double DEFAULT_COSINE_THRESHOLD = 0.30; // lowered from 0.50
+    private static final double DEFAULT_MAX_L2_DISTANCE  = 1.50; // raised from 1.20
+
+    @PostConstruct
+    public void init() {
+        System.out.println("FaceRecognitionService initialized");
+    }
+
+    /**
+     * Cosine similarity on PRE-NORMALIZED embeddings.
+     * Returns raw similarity in [-1, 1].
+     */
+    public double cosineSimilarity(List<Double> emb1, List<Double> emb2) {
+        if (emb1 == null || emb2 == null || emb1.size() != emb2.size()) return -1.0;
+
+        double dot = 0.0, norm1 = 0.0, norm2 = 0.0;
+        for (int i = 0; i < emb1.size(); i++) {
+            dot   += emb1.get(i) * emb2.get(i);
+            norm1 += emb1.get(i) * emb1.get(i);
+            norm2 += emb2.get(i) * emb2.get(i);
+        }
+        if (norm1 == 0 || norm2 == 0) return -1.0;
+        return dot / (Math.sqrt(norm1) * Math.sqrt(norm2));
+    }
+
+    /**
+     * Euclidean (L2) distance — lower means more similar.
+     */
+    public double euclideanDistance(List<Double> emb1, List<Double> emb2) {
+        if (emb1 == null || emb2 == null || emb1.size() != emb2.size())
+            return Double.MAX_VALUE;
+
+        double sum = 0.0;
+        for (int i = 0; i < emb1.size(); i++) {
+            double diff = emb1.get(i) - emb2.get(i);
+            sum += diff * diff;
+        }
+        return Math.sqrt(sum);
+    }
+
+    /**
+     * Main match check.
+     * Uses cosine similarity ONLY as primary — L2 as secondary safety check.
+     * For DJL face_feature model: cosine >= 0.30 is a reliable same-person signal.
+     */
+    public boolean isMatch(List<Double> embedding1, List<Double> embedding2) {
+        List<Double> n1 = normalize(embedding1);
+        List<Double> n2 = normalize(embedding2);
+
+        double cosine = cosineSimilarity(n1, n2);
+        double l2     = euclideanDistance(n1, n2);
+
+        // Log so you can see real values and tune if needed
+        System.out.printf("FaceMatch → cosine=%.4f (threshold=%.2f) | l2=%.4f (max=%.2f)%n",
+            cosine, DEFAULT_COSINE_THRESHOLD, l2, DEFAULT_MAX_L2_DISTANCE);
+
+        return cosine >= DEFAULT_COSINE_THRESHOLD
+            && l2     <= DEFAULT_MAX_L2_DISTANCE;
+    }
+
+    /**
+     * Overload with explicit thresholds — useful for future tuning.
+     */
+    public boolean isMatch(List<Double> embedding1, List<Double> embedding2,
+                           double cosineThreshold, double maxL2Distance) {
+        List<Double> n1 = normalize(embedding1);
+        List<Double> n2 = normalize(embedding2);
+
+        double cosine = cosineSimilarity(n1, n2);
+        double l2     = euclideanDistance(n1, n2);
+
+        System.out.printf("FaceMatch (custom) → cosine=%.4f (threshold=%.2f) | l2=%.4f (max=%.2f)%n",
+            cosine, cosineThreshold, l2, maxL2Distance);
+
+        return cosine >= cosineThreshold && l2 <= maxL2Distance;
+    }
+
+    /**
+     * Converts cosine similarity to a 0–100 human-readable score.
+     * Tuned for DJL face_feature range [0.0, 0.7].
+     */
+    public double toConfidenceScore(double cosineSimilarity) {
+        final double MIN_COSINE = 0.00; // DJL model floor for same person
+        final double MAX_COSINE = 0.70; // DJL model ceiling for same person
+        double clamped = Math.max(MIN_COSINE, Math.min(MAX_COSINE, cosineSimilarity));
+        return (clamped / MAX_COSINE) * 100.0;
+    }
+
+    /**
+     * Normalize a vector to unit length (L2 norm = 1).
+     * Always call before comparing embeddings.
+     */
+    public List<Double> normalize(List<Double> embedding) {
+        if (embedding == null || embedding.isEmpty()) return embedding;
+        double norm = 0.0;
+        for (double v : embedding) norm += v * v;
+        norm = Math.sqrt(norm);
+        if (norm == 0) return embedding;
+        final double finalNorm = norm;
+        return embedding.stream()
+            .map(v -> v / finalNorm)
+            .collect(Collectors.toList());
+    }
+}

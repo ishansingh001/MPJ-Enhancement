@@ -1,0 +1,19 @@
+
+spring.application.name=FaceTrack
+server.port=8081
+
+# MongoDB Atlas
+spring.data.mongodb.uri=mongodb+srv://sanskriti:sanskriti@attendance.k2pibvw.mongodb.net/?appName=attendance
+spring.data.mongodb.database=facetrack
+
+# Increase multipart size for face image uploads
+spring.servlet.multipart.max-file-size=10MB
+spring.servlet.multipart.max-request-size=10MB
+
+# Actuator
+management.endpoints.web.exposure.include=health
+management.endpoint.health.show-details=never
+
+# Logging
+logging.level.com.facetrack=INFO
+logging.level.org.mongodb.driver=WARN

@@ -1,0 +1,106 @@
+package com.facetrack.service;
+
+import com.facetrack.model.*;
+import com.facetrack.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Service;
+import java.time.LocalDateTime;
+import java.util.*;
+
+@Service
+public class DataSeederService {
+
+    @Autowired private UserRepository userRepo;
+    @Autowired private StudentRepository studentRepo;
+    @Autowired private TeacherRepository teacherRepo;
+    @Autowired private AdminService adminService;
+    @Autowired private AuthService authService;
+
+//    @EventListener(ApplicationReadyEvent.class)
+    public void seed() {
+        if (userRepo.count() > 0) return;
+
+        System.out.println("🌱 Seeding demo data...");
+
+        // ── ADMIN ────────────────────────────────────────────────────
+        authService.createUser("Admin", "admin", "admin123", "ADMIN",
+            "admin@facetrack.in", "+91 9000000000");
+
+        // ── TEACHERS ─────────────────────────────────────────────────
+        Map<String, String> t1 = new HashMap<>();
+        t1.put("name", "Dr. Rajesh Kumar");
+        t1.put("username", "rajesh.kumar");
+        t1.put("password", "teacher123");
+        t1.put("email", "rajesh@facetrack.in");
+        t1.put("phone", "+91 9000000001");
+        t1.put("employeeCode", "TCH-001");
+        t1.put("department", "Computer Science");
+        t1.put("designation", "Professor");
+        t1.put("assignedClasses", "CS-3A,CS-3B");
+        t1.put("subjects", "Data Structures,Algorithms");
+        adminService.addTeacher(t1);
+
+        Map<String, String> t2 = new HashMap<>();
+        t2.put("name", "Prof. Meera Sharma");
+        t2.put("username", "meera.sharma");
+        t2.put("password", "teacher123");
+        t2.put("email", "meera@facetrack.in");
+        t2.put("phone", "+91 9000000002");
+        t2.put("employeeCode", "TCH-002");
+        t2.put("department", "Computer Science");
+        t2.put("designation", "Assistant Professor");
+        t2.put("assignedClasses", "CS-2A,CS-2B");
+        t2.put("subjects", "Operating Systems,Computer Networks");
+        adminService.addTeacher(t2);
+
+        Map<String, String> t3 = new HashMap<>();
+        t3.put("name", "Dr. Anita Verma");
+        t3.put("username", "anita.verma");
+        t3.put("password", "teacher123");
+        t3.put("email", "anita@facetrack.in");
+        t3.put("phone", "+91 9000000003");
+        t3.put("employeeCode", "TCH-003");
+        t3.put("department", "Mechanical Engineering");
+        t3.put("designation", "Professor");
+        t3.put("assignedClasses", "MECH-2A,MECH-3A");
+        t3.put("subjects", "Thermodynamics,Fluid Mechanics");
+        adminService.addTeacher(t3);
+
+        // ── STUDENTS ─────────────────────────────────────────────────
+        String[][] students = {
+            {"Aarav Kumar",    "CS001", "CS-3A", "Computer Science", "3rd", "aarav.kumar",    "pass123"},
+            {"Priya Sharma",   "CS002", "CS-3A", "Computer Science", "3rd", "priya.sharma",   "pass123"},
+            {"Rohan Mehta",    "CS003", "CS-3A", "Computer Science", "3rd", "rohan.mehta",    "pass123"},
+            {"Sneha Patel",    "CS004", "CS-3B", "Computer Science", "3rd", "sneha.patel",    "pass123"},
+            {"Vikram Singh",   "CS005", "CS-3B", "Computer Science", "3rd", "vikram.singh",   "pass123"},
+            {"Anjali Desai",   "CS006", "CS-2A", "Computer Science", "2nd", "anjali.desai",   "pass123"},
+            {"Kiran Nair",     "CS007", "CS-2A", "Computer Science", "2nd", "kiran.nair",     "pass123"},
+            {"Meera Iyer",     "CS008", "CS-2B", "Computer Science", "2nd", "meera.iyer",     "pass123"},
+            {"Arjun Verma",    "ME001", "MECH-2A","Mechanical Engg", "2nd", "arjun.verma",    "pass123"},
+            {"Deepa Krishnan", "ME002", "MECH-2A","Mechanical Engg", "2nd", "deepa.krishnan", "pass123"},
+            {"Rahul Joshi",    "ME003", "MECH-3A","Mechanical Engg", "3rd", "rahul.joshi",    "pass123"},
+            {"Nisha Agarwal",  "ME004", "MECH-3A","Mechanical Engg", "3rd", "nisha.agarwal",  "pass123"},
+        };
+
+        for (String[] s : students) {
+            Map<String, String> data = new HashMap<>();
+            data.put("name",        s[0]);
+            data.put("rollNumber",  s[1]);
+            data.put("className",   s[2]);
+            data.put("department",  s[3]);
+            data.put("year",        s[4]);
+            data.put("username",    s[5]);
+            data.put("password",    s[6]);
+            data.put("email",       s[5] + "@facetrack.in");
+            data.put("phone",       "+91 90000" + (10000 + new Random().nextInt(89999)));
+            adminService.addStudent(data);
+        }
+
+        System.out.println("✅ Seeded: 1 admin, 3 teachers, 12 students");
+        System.out.println("📋 Admin login    → admin / admin123");
+        System.out.println("📋 Teacher login  → rajesh.kumar / teacher123");
+        System.out.println("📋 Student login  → aarav.kumar / pass123");
+    }
+}

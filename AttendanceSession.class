@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>FaceTrack — Admin</title>
+
+<!-- face-api.js: handles all face detection + embedding in the browser -->
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{
+    --bg:#0f0f13;--sidebar:#13131c;--card:#1a1a24;
+    --border:#2a2a3a;--accent:#6366f1;--accent2:#8b5cf6;
+    --text:#f1f1f5;--muted:#9191a8;--input:#12121a;
+    --success:#22c55e;--error:#ef4444;--warning:#f59e0b;
+    --sidebar-w:240px;
+  }
+  body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,sans-serif;display:flex;min-height:100vh}
+  .sidebar{width:var(--sidebar-w);background:var(--sidebar);border-right:1px solid var(--border);display:flex;flex-direction:column;position:fixed;top:0;left:0;height:100vh;z-index:100}
+  .sidebar-logo{padding:20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+  .sidebar-logo .icon{width:36px;height:36px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px}
+  .sidebar-logo h2{font-size:16px;font-weight:700}
+  .sidebar-logo p{font-size:10px;color:var(--muted)}
+  .nav{flex:1;padding:12px 8px;overflow-y:auto}
+  .nav-section{font-size:10px;color:var(--muted);font-weight:600;letter-spacing:1px;padding:8px 10px 4px;text-transform:uppercase}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;color:var(--muted);transition:all .15s;margin-bottom:2px}
+  .nav-item:hover{background:rgba(99,102,241,.1);color:var(--text)}
+  .nav-item.active{background:rgba(99,102,241,.15);color:var(--accent)}
+  .nav-item .icon{font-size:16px;width:20px;text-align:center}
+  .sidebar-footer{padding:12px 8px;border-top:1px solid var(--border)}
+  .user-info{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px}
+  .avatar{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+  .user-info .details p{font-size:12px;font-weight:600}
+  .user-info .details span{font-size:10px;color:var(--muted)}
+  .btn-logout{width:100%;margin-top:6px;padding:8px;background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:8px;cursor:pointer;font-size:12px;transition:all .15s}
+  .btn-logout:hover{border-color:var(--error);color:var(--error)}
+  .main{margin-left:var(--sidebar-w);flex:1;display:flex;flex-direction:column;min-height:100vh}
+  .topbar{padding:16px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--bg);position:sticky;top:0;z-index:50}
+  .topbar h1{font-size:18px;font-weight:700}
+  .topbar p{font-size:12px;color:var(--muted)}
+  .content{padding:24px;flex:1}
+  .page{display:none}
+  .page.active{display:block}
+  .stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px;margin-bottom:24px}
+  .stat-card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px}
+  .stat-card .label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px}
+  .stat-card .value{font-size:28px;font-weight:700}
+  .stat-card .sub{font-size:11px;color:var(--muted);margin-top:4px}
+  .stat-card.accent .value{color:var(--accent)}
+  .stat-card.success .value{color:var(--success)}
+  .stat-card.warning .value{color:var(--warning)}
+  .stat-card.error .value{color:var(--error)}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden;margin-bottom:20px}
+  .card-header{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+  .card-header h3{font-size:14px;font-weight:600}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;padding:10px 16px;text-align:left;border-bottom:1px solid var(--border)}
+  td{padding:12px 16px;font-size:13px;border-bottom:1px solid rgba(42,42,58,.5)}
+  tr:last-child td{border-bottom:none}
+  tr:hover td{background:rgba(255,255,255,.02)}
+  .badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600}
+  .badge.active{background:rgba(34,197,94,.1);color:var(--success)}
+  .badge.inactive{background:rgba(239,68,68,.1);color:var(--error)}
+  .badge.face-yes{background:rgba(99,102,241,.1);color:var(--accent)}
+  .badge.face-no{background:rgba(145,145,168,.1);color:var(--muted)}
+  .badge.admin{background:rgba(245,158,11,.1);color:var(--warning)}
+  .badge.teacher{background:rgba(99,102,241,.1);color:var(--accent)}
+  .badge.student{background:rgba(34,197,94,.1);color:var(--success)}
+  .badge.high{background:rgba(239,68,68,.1);color:var(--error)}
+  .badge.medium{background:rgba(245,158,11,.1);color:var(--warning)}
+  .badge.low{background:rgba(34,197,94,.1);color:var(--success)}
+  .btn{padding:7px 14px;border-radius:8px;border:none;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s}
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-primary:hover{opacity:.85}
+  .btn-primary:disabled{opacity:.4;cursor:not-allowed}
+  .btn-danger{background:rgba(239,68,68,.1);color:var(--error);border:1px solid rgba(239,68,68,.2)}
+  .btn-danger:hover{background:rgba(239,68,68,.2)}
+  .btn-sm{padding:4px 10px;font-size:11px}
+  .btn-ghost{background:transparent;border:1px solid var(--border);color:var(--muted)}
+  .btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+  .btn-success{background:rgba(34,197,94,.1);color:var(--success);border:1px solid rgba(34,197,94,.2)}
+  .btn-success:hover{background:rgba(34,197,94,.2)}
+  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:200;backdrop-filter:blur(4px)}
+  .modal-overlay.show{display:flex}
+  .modal{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:28px;width:100%;max-width:480px;max-height:90vh;overflow-y:auto}
+  .modal h3{font-size:16px;font-weight:700;margin-bottom:20px}
+  .form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .form-group{margin-bottom:14px}
+  .form-group label{display:block;font-size:11px;color:var(--muted);font-weight:600;margin-bottom:5px;text-transform:uppercase;letter-spacing:0.3px}
+  .form-group input,.form-group select{width:100%;padding:9px 12px;background:var(--input);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;outline:none;transition:border-color .2s}
+  .form-group input:focus,.form-group select:focus{border-color:var(--accent)}
+  .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+  .search-bar{padding:8px 12px;background:var(--input);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;outline:none;width:220px;transition:border-color .2s}
+  .search-bar:focus{border-color:var(--accent)}
+  .table-avatar{width:28px;height:28px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;margin-right:6px;vertical-align:middle}
+  .empty{text-align:center;padding:40px;color:var(--muted);font-size:13px}
+  .toast{position:fixed;bottom:24px;right:24px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 18px;font-size:13px;z-index:300;transform:translateY(100px);opacity:0;transition:all .3s;max-width:320px}
+  .toast.show{transform:translateY(0);opacity:1}
+  .toast.success{border-color:rgba(34,197,94,.3);color:var(--success)}
+  .toast.error{border-color:rgba(239,68,68,.3);color:var(--error)}
+  .section-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+  .section-header h2{font-size:16px;font-weight:700}
+
+  /* ── MODEL STATUS BAR ──────────────────────────────────────────── */
+  .model-status-bar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 14px;
+    background: rgba(245,158,11,.08);
+    border: 1px solid rgba(245,158,11,.2);
+    border-radius: 8px;
+    font-size: 12px;
+    color: var(--warning);
+    margin-bottom: 16px;
+  }
+  .model-status-bar.ready {
+    background: rgba(34,197,94,.08);
+    border-color: rgba(34,197,94,.2);
+    color: var(--success);
+  }
+  .model-status-bar.error {
+    background: rgba(239,68,68,.08);
+    border-color: rgba(239,68,68,.2);
+    color: var(--error);
+  }
+  .model-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--warning); flex-shrink: 0;
+    animation: pulse 1.5s infinite;
+  }
+  .model-status-bar.ready .model-dot { background: var(--success); animation: none; }
+  .model-status-bar.error .model-dot { background: var(--error); animation: none; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  /* ── FACE REGISTRATION MODAL ───────────────────────────────────── */
+  .face-modal { max-width: 520px; }
+
+  .cam-wrap {
+    position: relative; background: #000;
+    border-radius: 12px; overflow: hidden; margin-bottom: 14px;
+  }
+  #faceVideo {
+    width: 100%; display: block;
+    border-radius: 12px; transform: scaleX(-1);
+  }
+  .face-guide {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: none;
+  }
+  .face-oval {
+    width: 160px; height: 200px;
+    border: 2px dashed rgba(99,102,241,.7);
+    border-radius: 50%;
+    box-shadow: 0 0 0 9999px rgba(0,0,0,.45);
+    transition: border-color .3s, box-shadow .3s;
+  }
+  .face-oval.detected {
+    border-color: var(--success); border-style: solid;
+    box-shadow: 0 0 0 9999px rgba(0,0,0,.45), 0 0 20px rgba(34,197,94,.4);
+  }
+  .face-oval.capturing {
+    border-color: var(--warning); border-style: solid;
+    box-shadow: 0 0 0 9999px rgba(0,0,0,.45), 0 0 20px rgba(245,158,11,.5);
+  }
+  .face-oval.done {
+    border-color: var(--accent); border-style: solid;
+    box-shadow: 0 0 0 9999px rgba(0,0,0,.45), 0 0 20px rgba(99,102,241,.5);
+  }
+  .countdown-ring {
+    position: absolute; top: 12px; right: 12px;
+    width: 48px; height: 48px; display: none;
+  }
+  .countdown-ring.visible { display: block; }
+  .countdown-ring svg { transform: rotate(-90deg); }
+  .countdown-ring circle { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 126; stroke-dashoffset: 126; transition: stroke-dashoffset .9s linear; }
+  .countdown-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; color: var(--accent); }
+  .samples-strip { display: flex; gap: 8px; margin-bottom: 14px; }
+  .sample-thumb { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; border: 2px solid var(--success); }
+  .sample-placeholder {
+    width: 52px; height: 52px; border-radius: 8px;
+    background: var(--input); border: 2px dashed var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; color: var(--muted);
+  }
+  .sample-placeholder.next {
+    border-color: var(--accent); color: var(--accent);
+    animation: pulse 1s infinite;
+  }
+  .enroll-progress-wrap { margin-bottom: 12px; }
+  .enroll-progress-label {
+    display: flex; justify-content: space-between;
+    font-size: 11px; color: var(--muted); margin-bottom: 5px;
+  }
+  .enroll-progress-bg { height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .enroll-progress-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width .4s; }
+  .cam-status-badge {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,.75); backdrop-filter: blur(6px);
+    border: 1px solid var(--border);
+    padding: 4px 14px; border-radius: 20px;
+    font-size: 11px; white-space: nowrap;
+  }
+  .enroll-instruction {
+    background: rgba(99,102,241,.08);
+    border: 1px solid rgba(99,102,241,.2);
+    border-radius: 10px; padding: 10px 14px;
+    font-size: 12px; color: var(--muted);
+    margin-bottom: 14px; line-height: 1.6;
+  }
+  .enroll-instruction b { color: var(--text); }
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="sidebar-logo">
+    <div class="icon">🎓</div>
+    <div><h2>FaceTrack</h2><p>Admin Panel</p></div>
+  </div>
+  <nav class="nav">
+    <div class="nav-section">Overview</div>
+    <div class="nav-item active" onclick="showPage('dashboard',this)"><span class="icon">📊</span>Dashboard</div>
+    <div class="nav-section">Management</div>
+    <div class="nav-item" onclick="showPage('students',this)"><span class="icon">🎒</span>Students</div>
+    <div class="nav-item" onclick="showPage('teachers',this)"><span class="icon">👨‍🏫</span>Teachers</div>
+    <div class="nav-section">System</div>
+    <div class="nav-item" onclick="showPage('users',this)"><span class="icon">🔑</span>Users & Passwords</div>
+    <div class="nav-item" onclick="showPage('alerts',this)"><span class="icon">⚠️</span>Anomaly Alerts</div>
+    <div class="nav-item" onclick="showPage('sessions',this)"><span class="icon">📋</span>Active Sessions</div>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="user-info">
+      <div class="avatar" id="sidebarAvatar">A</div>
+      <div class="details">
+        <p id="sidebarName">Admin</p>
+        <span>Administrator</span>
+      </div>
+    </div>
+    <button class="btn-logout" onclick="logout()">🚪 Sign Out</button>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="topbar">
+    <div>
+      <h1 id="pageTitle">Dashboard</h1>
+      <p id="pageSubtitle">Overview of your institution</p>
+    </div>
+    <div style="font-size:12px;color:var(--muted)" id="currentTime"></div>
+  </div>
+
+  <div class="content">
+
+    <!-- DASHBOARD -->
+    <div class="page active" id="page-dashboard">
+      <div class="stats-grid">
+        <div class="stat-card accent"><div class="label">Total Students</div><div class="value" id="statStudents">—</div><div class="sub">Enrolled</div></div>
+        <div class="stat-card success"><div class="label">Total Teachers</div><div class="value" id="statTeachers">—</div><div class="sub">Active faculty</div></div>
+        <div class="stat-card warning"><div class="label">Active Sessions</div><div class="value" id="statActiveSessions">—</div><div class="sub">Live now</div></div>
+        <div class="stat-card error"><div class="label">Open Alerts</div><div class="value" id="statAlerts">—</div><div class="sub">Unresolved</div></div>
+        <div class="stat-card"><div class="label">Total Sessions</div><div class="value" id="statSessions">—</div><div class="sub">All time</div></div>
+        <div class="stat-card"><div class="label">Attendance Records</div><div class="value" id="statRecords">—</div><div class="sub">All time</div></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h3>Recent Anomaly Alerts</h3><span id="alertCount" class="badge high"></span></div>
+        <table><thead><tr><th>Student</th><th>Type</th><th>Severity</th><th>Message</th><th>Time</th><th>Action</th></tr></thead>
+        <tbody id="dashAlertTable"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody></table>
+      </div>
+    </div>
+
+    <!-- STUDENTS -->
+    <div class="page" id="page-students">
+      <div id="modelStatusBar" class="model-status-bar" style="display:none">
+        <div class="model-dot"></div>
+        <span id="modelStatusText">Loading face-api.js models from CDN…</span>
+      </div>
+      <div class="section-header">
+        <h2>Student Management</h2>
+        <div style="display:flex;gap:10px">
+          <input class="search-bar" placeholder="🔍 Search students..." oninput="filterStudents(this.value)"/>
+          <button class="btn btn-primary" onclick="openModal('addStudent')">+ Add Student</button>
+        </div>
+      </div>
+      <div class="card">
+        <table><thead><tr>
+          <th>Student</th><th>Roll No</th><th>Class</th><th>Department</th><th>Year</th><th>Face</th><th>Status</th><th>Actions</th>
+        </tr></thead>
+        <tbody id="studentsTable"><tr><td colspan="8" class="empty">Loading...</td></tr></tbody></table>
+      </div>
+    </div>
+
+    <!-- TEACHERS -->
+    <div class="page" id="page-teachers">
+      <div class="section-header">
+        <h2>Teacher Management</h2>
+        <div style="display:flex;gap:10px">
+          <input class="search-bar" placeholder="🔍 Search teachers..." oninput="filterTeachers(this.value)"/>
+          <button class="btn btn-primary" onclick="openModal('addTeacher')">+ Add Teacher</button>
+        </div>
+      </div>
+      <div class="card">
+        <table><thead><tr>
+          <th>Teacher</th><th>Code</th><th>Department</th><th>Designation</th><th>Classes</th><th>Subjects</th><th>Status</th><th>Actions</th>
+        </tr></thead>
+        <tbody id="teachersTable"><tr><td colspan="8" class="empty">Loading...</td></tr></tbody></table>
+      </div>
+    </div>
+
+    <!-- USERS & PASSWORDS -->
+    <div class="page" id="page-users">
+      <div class="section-header">
+        <h2>Users & Passwords</h2>
+        <p style="font-size:12px;color:var(--muted)">All credentials stored in MongoDB</p>
+      </div>
+      <div class="card">
+        <table><thead><tr><th>Name</th><th>Username</th><th>Password</th><th>Role</th><th>Status</th><th>Last Login</th></tr></thead>
+        <tbody id="usersTable"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody></table>
+      </div>
+    </div>
+
+    <!-- ALERTS -->
+    <div class="page" id="page-alerts">
+      <div class="section-header"><h2>Anomaly Alerts</h2><button class="btn btn-ghost" onclick="loadAlerts()">🔄 Refresh</button></div>
+      <div class="card">
+        <table><thead><tr><th>Student</th><th>Class</th><th>Type</th><th>Severity</th><th>Message</th><th>Time</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody id="alertsTable"><tr><td colspan="8" class="empty">Loading...</td></tr></tbody></table>
+      </div>
+    </div>
+
+    <!-- SESSIONS -->
+    <div class="page" id="page-sessions">
+      <div class="section-header"><h2>Active Sessions</h2><button class="btn btn-ghost" onclick="loadSessions()">🔄 Refresh</button></div>
+      <div class="card">
+        <table><thead><tr><th>Teacher</th><th>Class</th><th>Subject</th><th>Started</th><th>Ends At</th><th>Marked</th><th>Status</th></tr></thead>
+        <tbody id="sessionsTable"><tr><td colspan="7" class="empty">Loading...</td></tr></tbody></table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══ ADD STUDENT MODAL ════════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-addStudent">
+  <div class="modal">
+    <h3>➕ Add New Student</h3>
+    <div class="form-row">
+      <div class="form-group"><label>Full Name</label><input id="s_name" placeholder="Aarav Kumar"/></div>
+      <div class="form-group"><label>Roll Number</label><input id="s_roll" placeholder="CS001"/></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Username</label><input id="s_user" placeholder="aarav.kumar"/></div>
+      <div class="form-group"><label>Password</label><input id="s_pass" placeholder="password123"/></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Class</label><input id="s_class" placeholder="CS-3A"/></div>
+      <div class="form-group"><label>Year</label>
+        <select id="s_year"><option>1st</option><option>2nd</option><option selected>3rd</option><option>4th</option></select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Department</label><input id="s_dept" placeholder="Computer Science"/></div>
+      <div class="form-group"><label>Email</label><input id="s_email" placeholder="student@college.in"/></div>
+    </div>
+    <div class="form-group"><label>Phone</label><input id="s_phone" placeholder="+91 9000000000"/></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('addStudent')">Cancel</button>
+      <button class="btn btn-primary" onclick="addStudent()">Add Student</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ ADD TEACHER MODAL ════════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-addTeacher">
+  <div class="modal">
+    <h3>➕ Add New Teacher</h3>
+    <div class="form-row">
+      <div class="form-group"><label>Full Name</label><input id="t_name" placeholder="Dr. Rajesh Kumar"/></div>
+      <div class="form-group"><label>Employee Code</label><input id="t_code" placeholder="TCH-004"/></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Username</label><input id="t_user" placeholder="rajesh.kumar"/></div>
+      <div class="form-group"><label>Password</label><input id="t_pass" placeholder="password123"/></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Department</label><input id="t_dept" placeholder="Computer Science"/></div>
+      <div class="form-group"><label>Designation</label>
+        <select id="t_desig"><option>Professor</option><option>Assistant Professor</option><option>Associate Professor</option><option>Lecturer</option></select>
+      </div>
+    </div>
+    <div class="form-group"><label>Assigned Classes (comma separated)</label><input id="t_classes" placeholder="CS-3A,CS-3B"/></div>
+    <div class="form-group"><label>Subjects (comma separated)</label><input id="t_subjects" placeholder="Data Structures,Algorithms"/></div>
+    <div class="form-row">
+      <div class="form-group"><label>Email</label><input id="t_email" placeholder="teacher@college.in"/></div>
+      <div class="form-group"><label>Phone</label><input id="t_phone" placeholder="+91 9000000000"/></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('addTeacher')">Cancel</button>
+      <button class="btn btn-primary" onclick="addTeacher()">Add Teacher</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ FACE REGISTRATION MODAL ══════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-faceRegister">
+  <div class="modal face-modal">
+    <h3>📷 Register Face — <span id="faceRegStudentName" style="color:var(--accent)">Student</span></h3>
+
+    <div class="enroll-instruction">
+      <b>Auto-capture is ON.</b> Look straight at the camera and stay still.<br>
+      3 frames will be captured automatically once your face is detected. Takes ~5 seconds.
+    </div>
+
+    <div class="cam-wrap">
+      <video id="faceVideo" autoplay playsinline muted></video>
+      <canvas id="faceCanvas" style="display:none"></canvas>
+      <div class="face-guide">
+        <div class="face-oval" id="faceOval"></div>
+      </div>
+      <div class="countdown-ring" id="countdownRing">
+        <svg width="48" height="48" viewBox="0 0 48 48">
+          <circle cx="24" cy="24" r="20" id="countdownCircle"/>
+        </svg>
+        <div class="countdown-num" id="countdownNum">📸</div>
+      </div>
+      <div class="cam-status-badge" id="faceStatusBadge">📷 Starting camera…</div>
+    </div>
+
+    <div id="samplesStrip" class="samples-strip"></div>
+
+    <div class="enroll-progress-wrap">
+      <div class="enroll-progress-label">
+        <span id="captureLabel">Waiting for face… (0 / 3)</span>
+        <span id="captureHint" style="color:var(--muted)">Auto-capturing</span>
+      </div>
+      <div class="enroll-progress-bg">
+        <div class="enroll-progress-fill" id="enrollProgress" style="width:0%"></div>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeFaceModal()">Cancel</button>
+      <button class="btn btn-ghost" id="btnRetry" onclick="retryCapture()" style="display:none">🔄 Retry</button>
+      <button class="btn btn-primary" id="btnEnrollFace" onclick="doEnrollFace()" disabled>✅ Enroll Face</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ══════════════════════════════════════════════════════════════════════
+//  face-api.js — MODEL LOADING
+//  Models come from jsDelivr CDN (~6 MB, cached after first load).
+//  No backend models needed at all.
+// ══════════════════════════════════════════════════════════════════════
+
+const FACE_API_MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model';
+let faceApiReady = false;
+
+async function loadFaceApiModels() {
+  try {
+    await Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri(FACE_API_MODEL_URL),
+      faceapi.nets.faceLandmark68TinyNet.loadFromUri(FACE_API_MODEL_URL),
+      faceapi.nets.faceRecognitionNet.loadFromUri(FACE_API_MODEL_URL),
+    ]);
+    faceApiReady = true;
+    console.log('✅ face-api.js models loaded');
+    // Update status bar if it is currently visible
+    updateModelStatusBar();
+  } catch (err) {
+    console.error('❌ face-api.js model load failed:', err);
+    updateModelStatusBar(true);
+  }
+}
+
+// Start loading immediately in the background
+loadFaceApiModels();
+
+// ── AUTH ─────────────────────────────────────────────────────────────
+const role = sessionStorage.getItem('role');
+if (!role || role !== 'ADMIN') window.location.href = '/login.html';
+const adminName = sessionStorage.getItem('name') || 'Admin';
+document.getElementById('sidebarName').textContent   = adminName;
+document.getElementById('sidebarAvatar').textContent = adminName.charAt(0).toUpperCase();
+
+// ── TIME ─────────────────────────────────────────────────────────────
+function updateTime() {
+  document.getElementById('currentTime').textContent =
+    new Date().toLocaleString('en-IN',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+}
+updateTime(); setInterval(updateTime, 1000);
+
+// ── NAV ──────────────────────────────────────────────────────────────
+const pageTitles = {dashboard:'Dashboard',students:'Students',teachers:'Teachers',users:'Users & Passwords',alerts:'Anomaly Alerts',sessions:'Active Sessions'};
+const pageSubs   = {dashboard:'Overview of your institution',students:'Manage student accounts and face IDs',teachers:'Manage teacher accounts and classes',users:'View all credentials in MongoDB',alerts:'Monitor suspicious attendance activity',sessions:'View all currently active sessions'};
+
+function showPage(name, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  el.classList.add('active');
+  document.getElementById('pageTitle').textContent    = pageTitles[name];
+  document.getElementById('pageSubtitle').textContent = pageSubs[name];
+  const loaders = {students:loadStudents,teachers:loadTeachers,users:loadUsers,alerts:loadAlerts,sessions:loadSessions};
+  if (loaders[name]) loaders[name]();
+  if (name === 'students') updateModelStatusBar();
+}
+
+// ── TOAST ────────────────────────────────────────────────────────────
+function toast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast show ' + type;
+  setTimeout(() => t.className = 'toast', 3500);
+}
+
+// ── MODAL ────────────────────────────────────────────────────────────
+function openModal(name)  { document.getElementById('modal-'+name).classList.add('show'); }
+function closeModal(name) { document.getElementById('modal-'+name).classList.remove('show'); }
+
+// ── MODEL STATUS BAR (now tracks face-api.js, not backend) ────────────
+function updateModelStatusBar(error = false) {
+  const bar  = document.getElementById('modelStatusBar');
+  const text = document.getElementById('modelStatusText');
+  if (!bar) return;
+
+  bar.style.display = 'flex';
+
+  if (error) {
+    bar.className = 'model-status-bar error';
+    text.textContent = '❌ Could not load face-api.js models. Check your internet connection.';
+  } else if (faceApiReady) {
+    bar.className = 'model-status-bar ready';
+    text.textContent = '✅ face-api.js ready — face detection runs in your browser, no server needed';
+  } else {
+    bar.className = 'model-status-bar';
+    text.textContent = '⏳ Loading face models from CDN (~6 MB, one-time download)…';
+    // Keep checking until ready
+    setTimeout(() => updateModelStatusBar(), 1500);
+  }
+}
+
+// ── DASHBOARD ────────────────────────────────────────────────────────
+async function loadDashboard() {
+  try {
+    const data = await fetch('/api/admin/dashboard').then(r => r.json());
+    document.getElementById('statStudents').textContent       = data.totalStudents   || 0;
+    document.getElementById('statTeachers').textContent       = data.totalTeachers   || 0;
+    document.getElementById('statActiveSessions').textContent = data.activeSessions  || 0;
+    document.getElementById('statAlerts').textContent         = data.openAlerts      || 0;
+    document.getElementById('statSessions').textContent       = data.totalSessions   || 0;
+    document.getElementById('statRecords').textContent        = data.totalRecords    || 0;
+
+    const alerts = await fetch('/api/admin/alerts').then(r => r.json());
+    const tb = document.getElementById('dashAlertTable');
+    document.getElementById('alertCount').textContent = alerts.length + ' unresolved';
+    if (!alerts.length) { tb.innerHTML = '<tr><td colspan="6" class="empty">No unresolved alerts 🎉</td></tr>'; return; }
+    tb.innerHTML = alerts.slice(0,5).map(a => `
+      <tr>
+        <td>${a.studentName}</td>
+        <td><span class="badge">${a.type}</span></td>
+        <td><span class="badge ${a.severity.toLowerCase()}">${a.severity}</span></td>
+        <td style="max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.message}</td>
+        <td style="color:var(--muted);font-size:11px">${formatTime(a.triggeredAt)}</td>
+        <td><button class="btn btn-sm btn-success" onclick="resolveAlert('${a.id}')">Resolve</button></td>
+      </tr>`).join('');
+  } catch(e) { console.error('Dashboard load error', e); }
+}
+
+// ── STUDENTS ─────────────────────────────────────────────────────────
+let allStudents = [];
+async function loadStudents() {
+  allStudents = await fetch('/api/admin/students').then(r => r.json());
+  renderStudents(allStudents);
+}
+function renderStudents(list) {
+  const tb = document.getElementById('studentsTable');
+  if (!list.length) { tb.innerHTML = '<tr><td colspan="8" class="empty">No students found</td></tr>'; return; }
+  tb.innerHTML = list.map(s => `
+    <tr>
+      <td><span class="table-avatar" style="background:${s.avatarColor}">${s.avatarInitials}</span>${s.name}</td>
+      <td style="font-family:monospace;color:var(--muted)">${s.rollNumber}</td>
+      <td>${s.className}</td>
+      <td>${s.department}</td>
+      <td>${s.year}</td>
+      <td><span class="badge ${s.faceRegistered?'face-yes':'face-no'}">${s.faceRegistered?'✓ Registered':'✗ None'}</span></td>
+      <td><span class="badge ${s.active?'active':'inactive'}">${s.active?'Active':'Inactive'}</span></td>
+      <td>
+        <button class="btn btn-sm btn-danger" onclick="removeStudent('${s.id}','${s.name}')">Remove</button>
+        ${s.faceRegistered
+          ? `<button class="btn btn-sm btn-ghost" onclick="removeFace('${s.id}','${s.name}')" style="margin-left:4px">Remove Face</button>`
+          : `<button class="btn btn-sm btn-primary" onclick="openFaceModal('${s.id}','${s.name}')" style="margin-left:4px">📷 Register Face</button>`}
+      </td>
+    </tr>`).join('');
+}
+function filterStudents(q) {
+  q = q.toLowerCase();
+  renderStudents(allStudents.filter(s =>
+    s.name.toLowerCase().includes(q) ||
+    s.rollNumber.toLowerCase().includes(q) ||
+    s.className.toLowerCase().includes(q)));
+}
+async function addStudent() {
+  const data = {
+    name:s_name.value, rollNumber:s_roll.value, username:s_user.value,
+    password:s_pass.value, className:s_class.value, year:s_year.value,
+    department:s_dept.value, email:s_email.value, phone:s_phone.value
+  };
+  const res = await fetch('/api/admin/students',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}).then(r=>r.json());
+  if (res.success) { toast('Student added!'); closeModal('addStudent'); loadStudents(); }
+  else toast(res.message,'error');
+}
+async function removeStudent(id, name) {
+  if (!confirm(`Remove ${name}?`)) return;
+  const res = await fetch('/api/admin/students/'+id,{method:'DELETE'}).then(r=>r.json());
+  if (res.success) { toast('Student removed'); loadStudents(); }
+  else toast(res.message,'error');
+}
+async function removeFace(id, name) {
+  if (!confirm(`Remove face data for ${name}?`)) return;
+  const res = await fetch(`/api/admin/students/${id}/face`,{method:'DELETE'}).then(r=>r.json());
+  if (res.success) { toast('Face data removed'); loadStudents(); }
+  else toast(res.message,'error');
+}
+
+// ── TEACHERS ─────────────────────────────────────────────────────────
+let allTeachers = [];
+async function loadTeachers() {
+  allTeachers = await fetch('/api/admin/teachers').then(r => r.json());
+  renderTeachers(allTeachers);
+}
+function renderTeachers(list) {
+  const tb = document.getElementById('teachersTable');
+  if (!list.length) { tb.innerHTML = '<tr><td colspan="8" class="empty">No teachers found</td></tr>'; return; }
+  tb.innerHTML = list.map(t => `
+    <tr>
+      <td><span class="table-avatar" style="background:${t.avatarColor}">${t.avatarInitials}</span>${t.name}</td>
+      <td style="font-family:monospace;color:var(--muted)">${t.employeeCode}</td>
+      <td>${t.department}</td>
+      <td>${t.designation}</td>
+      <td style="font-size:11px">${(t.assignedClasses||[]).join(', ')}</td>
+      <td style="font-size:11px">${(t.subjects||[]).join(', ')}</td>
+      <td><span class="badge ${t.active?'active':'inactive'}">${t.active?'Active':'Inactive'}</span></td>
+      <td><button class="btn btn-sm btn-danger" onclick="removeTeacher('${t.id}','${t.name}')">Remove</button></td>
+    </tr>`).join('');
+}
+function filterTeachers(q) {
+  q = q.toLowerCase();
+  renderTeachers(allTeachers.filter(t => t.name.toLowerCase().includes(q) || t.employeeCode.toLowerCase().includes(q)));
+}
+async function addTeacher() {
+  const data = {
+    name:t_name.value, employeeCode:t_code.value, username:t_user.value,
+    password:t_pass.value, department:t_dept.value, designation:t_desig.value,
+    assignedClasses:t_classes.value, subjects:t_subjects.value,
+    email:t_email.value, phone:t_phone.value
+  };
+  const res = await fetch('/api/admin/teachers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}).then(r=>r.json());
+  if (res.success) { toast('Teacher added!'); closeModal('addTeacher'); loadTeachers(); }
+  else toast(res.message,'error');
+}
+async function removeTeacher(id, name) {
+  if (!confirm(`Remove ${name}?`)) return;
+  const res = await fetch('/api/admin/teachers/'+id,{method:'DELETE'}).then(r=>r.json());
+  if (res.success) { toast('Teacher removed'); loadTeachers(); }
+  else toast(res.message,'error');
+}
+
+// ── USERS ────────────────────────────────────────────────────────────
+async function loadUsers() {
+  const users = await fetch('/api/admin/users').then(r => r.json());
+  const tb = document.getElementById('usersTable');
+  if (!users.length) { tb.innerHTML = '<tr><td colspan="6" class="empty">No users</td></tr>'; return; }
+  tb.innerHTML = users.map(u => `
+    <tr>
+      <td>${u.name}</td>
+      <td style="font-family:monospace">${u.username}</td>
+      <td><span style="font-family:monospace;background:rgba(99,102,241,.1);color:var(--accent);padding:2px 8px;border-radius:6px;font-size:12px">${u.password}</span></td>
+      <td><span class="badge ${u.role.toLowerCase()}">${u.role}</span></td>
+      <td><span class="badge ${u.active?'active':'inactive'}">${u.active?'Active':'Inactive'}</span></td>
+      <td style="color:var(--muted);font-size:11px">${u.lastLogin ? formatTime(u.lastLogin) : 'Never'}</td>
+    </tr>`).join('');
+}
+
+// ── ALERTS ───────────────────────────────────────────────────────────
+async function loadAlerts() {
+  const alerts = await fetch('/api/admin/alerts?all=true').then(r => r.json());
+  const tb = document.getElementById('alertsTable');
+  if (!alerts.length) { tb.innerHTML = '<tr><td colspan="8" class="empty">No alerts 🎉</td></tr>'; return; }
+  tb.innerHTML = alerts.map(a => `
+    <tr>
+      <td>${a.studentName}</td>
+      <td style="font-size:11px">${a.className||'—'}</td>
+      <td><span class="badge">${a.type}</span></td>
+      <td><span class="badge ${(a.severity||'').toLowerCase()}">${a.severity}</span></td>
+      <td style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px">${a.message}</td>
+      <td style="color:var(--muted);font-size:11px">${formatTime(a.triggeredAt)}</td>
+      <td><span class="badge ${a.resolved?'active':'inactive'}">${a.resolved?'Resolved':'Open'}</span></td>
+      <td>${!a.resolved?`<button class="btn btn-sm btn-success" onclick="resolveAlert('${a.id}')">Resolve</button>`:'—'}</td>
+    </tr>`).join('');
+}
+async function resolveAlert(id) {
+  const res = await fetch('/api/admin/alerts/'+id+'/resolve',{
+    method:'PUT',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({resolvedBy:adminName, note:'Resolved by admin'})
+  }).then(r=>r.json());
+  if (res.success) { toast('Alert resolved'); loadAlerts(); loadDashboard(); }
+  else toast(res.message,'error');
+}
+
+// ── SESSIONS ─────────────────────────────────────────────────────────
+async function loadSessions() {
+  const sessions = await fetch('/api/admin/sessions').then(r => r.json());
+  const tb = document.getElementById('sessionsTable');
+  if (!sessions.length) { tb.innerHTML = '<tr><td colspan="7" class="empty">No active sessions</td></tr>'; return; }
+  tb.innerHTML = sessions.map(s => `
+    <tr>
+      <td>${s.teacherName}</td><td>${s.className}</td><td>${s.subject}</td>
+      <td style="font-size:11px;color:var(--muted)">${formatTime(s.startTime)}</td>
+      <td style="font-size:11px;color:var(--warning)">${formatTime(s.endTime)}</td>
+      <td>${s.totalMarked}/${s.totalStudents}</td>
+      <td><span class="badge ${s.status==='ACTIVE'?'active':s.status==='EXPIRED'?'inactive':'face-no'}">${s.status}</span></td>
+    </tr>`).join('');
+}
+
+// ══════════════════════════════════════════════════════════════════════
+//  FACE REGISTRATION — uses face-api.js in the browser
+//  Detection:  faceapi.detectSingleFace() on the live <video>
+//  Enrollment: collect 128-dim descriptors → POST to /api/face/enroll
+//              Backend does cosine similarity, no ONNX models needed
+// ══════════════════════════════════════════════════════════════════════
+
+const REQUIRED_SAMPLES   = 3;
+const DETECT_INTERVAL_MS = 500;
+
+const TINY_OPTIONS = new faceapi.TinyFaceDetectorOptions({
+  inputSize: 320,
+  scoreThreshold: 0.5
+});
+
+let faceStream            = null;
+let faceDescriptors       = [];   // List<Float32Array> — one per captured frame
+let faceThumbnails        = [];   // List<dataURL>      — for preview strip
+let currentStudentId      = null;
+let detectInterval        = null;
+let autoCapturing         = false;
+let consecutiveFaceFrames = 0;
+
+function openFaceModal(studentId, studentName) {
+  if (!faceApiReady) {
+    toast('⏳ face-api.js models still loading — wait a moment', 'error');
+    return;
+  }
+  currentStudentId      = studentId;
+  faceDescriptors       = [];
+  faceThumbnails        = [];
+  consecutiveFaceFrames = 0;
+  autoCapturing         = false;
+
+  document.getElementById('faceRegStudentName').textContent = studentName;
+  document.getElementById('enrollProgress').style.width     = '0%';
+  document.getElementById('captureLabel').textContent       = `Waiting for face… (0 / ${REQUIRED_SAMPLES})`;
+  document.getElementById('captureHint').textContent        = 'Auto-capturing';
+  document.getElementById('captureHint').style.color        = 'var(--muted)';
+  document.getElementById('btnEnrollFace').disabled         = true;
+  document.getElementById('btnRetry').style.display         = 'none';
+  document.getElementById('countdownRing').className        = 'countdown-ring';
+  renderSampleStrip();
+  openModal('faceRegister');
+  startFaceCamera();
+}
+
+async function startFaceCamera() {
+  try {
+    faceStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 640, height: 480, facingMode: 'user' },
+      audio: false
+    });
+    const video = document.getElementById('faceVideo');
+    video.srcObject = faceStream;
+    await video.play();
+    setStatus('🟢 Camera ready — look straight at the oval');
+    startDetectionLoop();
+  } catch (err) {
+    setStatus('❌ Camera denied — check browser permissions');
+    toast('Camera access denied', 'error');
+  }
+}
+
+// ── DETECTION LOOP — runs face-api.js directly on the <video> element ──
+function startDetectionLoop() {
+  clearInterval(detectInterval);
+  detectInterval = setInterval(async () => {
+    if (autoCapturing || faceDescriptors.length >= REQUIRED_SAMPLES) return;
+
+    const video = document.getElementById('faceVideo');
+    if (!video || !video.srcObject || video.readyState < 2) return;
+
+    // detectSingleFace gives us: detection box + landmarks + 128-dim descriptor
+    const result = await faceapi
+      .detectSingleFace(video, TINY_OPTIONS)
+      .withFaceLandmarks(true)   // true = use tiny landmark net (faster)
+      .withFaceDescriptor();
+
+    const oval = document.getElementById('faceOval');
+
+    if (result) {
+      consecutiveFaceFrames++;
+      oval.className = 'face-oval detected';
+      setStatus(`👤 Face detected (score: ${result.detection.score.toFixed(2)})`);
+
+      // After 2 consecutive detections, auto-capture begins
+      if (consecutiveFaceFrames >= 2 && !autoCapturing) {
+        startAutoCapture();
+      }
+    } else {
+      consecutiveFaceFrames = 0;
+      oval.className = 'face-oval';
+      setStatus('👤 No face detected — move closer or improve lighting');
+    }
+  }, DETECT_INTERVAL_MS);
+}
+
+async function startAutoCapture() {
+  autoCapturing = true;
+  const ring   = document.getElementById('countdownRing');
+  const oval   = document.getElementById('faceOval');
+
+  for (let i = 0; i < REQUIRED_SAMPLES; i++) {
+    if (faceDescriptors.length >= REQUIRED_SAMPLES) break;
+
+    ring.className = 'countdown-ring visible';
+    oval.className = 'face-oval capturing';
+    setStatus(`📸 Capturing frame ${i + 1} of ${REQUIRED_SAMPLES}…`);
+    await sleep(250);
+
+    const video = document.getElementById('faceVideo');
+    const result = await faceapi
+      .detectSingleFace(video, TINY_OPTIONS)
+      .withFaceLandmarks(true)
+      .withFaceDescriptor();
+
+    if (result) {
+      // Store the 128-dim Float32Array descriptor
+      faceDescriptors.push(Array.from(result.descriptor));
+      // Also grab a thumbnail for the preview strip
+      faceThumbnails.push(captureThumb());
+      renderSampleStrip();
+      const pct = (faceDescriptors.length / REQUIRED_SAMPLES) * 100;
+      document.getElementById('enrollProgress').style.width = pct + '%';
+      document.getElementById('captureLabel').textContent =
+        `Captured: ${faceDescriptors.length} / ${REQUIRED_SAMPLES}`;
+    } else {
+      console.log(`Frame ${i+1}: no face — will retry`);
+    }
+
+    oval.className = 'face-oval detected';
+    ring.className = 'countdown-ring';
+
+    if (i < REQUIRED_SAMPLES - 1) await sleep(1000);
+  }
+
+  autoCapturing = false;
+
+  if (faceDescriptors.length >= REQUIRED_SAMPLES) {
+    document.getElementById('faceOval').className          = 'face-oval done';
+    document.getElementById('captureHint').textContent     = '✅ All captured — click Enroll';
+    document.getElementById('captureHint').style.color     = 'var(--success)';
+    document.getElementById('btnEnrollFace').disabled      = false;
+    document.getElementById('btnRetry').style.display      = 'inline-block';
+    setStatus('✅ 3 frames captured — click Enroll Face');
+    clearInterval(detectInterval);
+  } else {
+    // Partial capture — let detection loop try again
+    consecutiveFaceFrames = 0;
+    setStatus('⚠️ Some frames missed — stay still, retrying…');
+  }
+}
+
+function retryCapture() {
+  faceDescriptors       = [];
+  faceThumbnails        = [];
+  consecutiveFaceFrames = 0;
+  autoCapturing         = false;
+  document.getElementById('enrollProgress').style.width = '0%';
+  document.getElementById('captureLabel').textContent   = `Waiting for face… (0 / ${REQUIRED_SAMPLES})`;
+  document.getElementById('captureHint').textContent    = 'Auto-capturing';
+  document.getElementById('captureHint').style.color    = 'var(--muted)';
+  document.getElementById('btnEnrollFace').disabled     = true;
+  document.getElementById('btnRetry').style.display     = 'none';
+  document.getElementById('faceOval').className         = 'face-oval';
+  document.getElementById('countdownRing').className    = 'countdown-ring';
+  setStatus('🔄 Retrying — look at the oval');
+  renderSampleStrip();
+  startDetectionLoop();
+}
+
+// ── ENROLL — sends 128-dim descriptors (not base64 images) ────────────
+async function doEnrollFace() {
+  if (faceDescriptors.length < REQUIRED_SAMPLES) {
+    toast(`Need ${REQUIRED_SAMPLES} frames, have ${faceDescriptors.length}`, 'error');
+    return;
+  }
+
+  const btn = document.getElementById('btnEnrollFace');
+  btn.disabled    = true;
+  btn.textContent = '⏳ Enrolling…';
+
+  try {
+    // POST { descriptors: [[...128 floats...], [...], ...] }
+    const res = await fetch(`/api/face/enroll/${currentStudentId}`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ descriptors: faceDescriptors })
+    }).then(r => r.json());
+
+    if (res.success) {
+      toast(`✅ Face enrolled! (${res.samplesUsed} frames used)`, 'success');
+      closeFaceModal();
+      loadStudents();
+    } else {
+      toast(res.message || 'Enrollment failed — try again', 'error');
+      btn.disabled    = false;
+      btn.textContent = '✅ Enroll Face';
+      document.getElementById('btnRetry').style.display = 'inline-block';
+    }
+  } catch (err) {
+    toast('Server error — check console', 'error');
+    btn.disabled    = false;
+    btn.textContent = '✅ Enroll Face';
+  }
+}
+
+function closeFaceModal() {
+  clearInterval(detectInterval);
+  autoCapturing = false;
+  if (faceStream) {
+    faceStream.getTracks().forEach(t => t.stop());
+    faceStream = null;
+  }
+  document.getElementById('faceVideo').srcObject = null;
+  faceDescriptors  = [];
+  faceThumbnails   = [];
+  currentStudentId = null;
+  closeModal('faceRegister');
+}
+
+// ── HELPERS ───────────────────────────────────────────────────────────
+
+function renderSampleStrip() {
+  const strip = document.getElementById('samplesStrip');
+  let html = '';
+  for (let i = 0; i < REQUIRED_SAMPLES; i++) {
+    if (i < faceThumbnails.length) {
+      html += `<img class="sample-thumb" src="${faceThumbnails[i]}" alt="sample ${i+1}"/>`;
+    } else {
+      const isNext = i === faceThumbnails.length;
+      html += `<div class="sample-placeholder ${isNext ? 'next' : ''}">${i + 1}</div>`;
+    }
+  }
+  strip.innerHTML = html;
+}
+
+/** Grab a JPEG thumbnail from the live video (for preview only — not sent to server). */
+function captureThumb() {
+  const video = document.getElementById('faceVideo');
+  if (!video || !video.srcObject) return null;
+  const canvas = document.getElementById('faceCanvas');
+  canvas.width = 80; canvas.height = 80;
+  const ctx = canvas.getContext('2d');
+  // mirror to match what user sees
+  ctx.save();
+  ctx.translate(80, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, 0, 0, 80, 80);
+  ctx.restore();
+  return canvas.toDataURL('image/jpeg', 0.7);
+}
+
+function setStatus(msg) {
+  document.getElementById('faceStatusBadge').textContent = msg;
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ── UTILS ─────────────────────────────────────────────────────────────
+function formatTime(dt) {
+  if (!dt) return '—';
+  return new Date(dt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+}
+function logout() { sessionStorage.clear(); window.location.href='/login.html'; }
+
+// ── INIT ──────────────────────────────────────────────────────────────
+loadDashboard();
+</script>
+</body>
+</html>

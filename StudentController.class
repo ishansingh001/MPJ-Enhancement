@@ -1,0 +1,202 @@
+package com.facetrack.service;
+
+import com.facetrack.model.*;
+import com.facetrack.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import java.time.LocalDateTime;
+import java.util.*;
+
+@Service
+public class AdminService {
+
+    @Autowired private UserRepository userRepo;
+    @Autowired private StudentRepository studentRepo;
+    @Autowired private TeacherRepository teacherRepo;
+    @Autowired private AttendanceRepository attendanceRepo;
+    @Autowired private AttendanceSessionRepository sessionRepo;
+    @Autowired private AnomalyAlertRepository alertRepo;
+    @Autowired private AuthService authService;
+
+    // ── STUDENT MANAGEMENT ──────────────────────────────────────────
+
+    public Student addStudent(Map<String, String> data) {
+        User user = authService.createUser(
+            data.get("name"),
+            data.get("username"),
+            data.get("password"),
+            "STUDENT",
+            data.get("email"),
+            data.get("phone")
+        );
+
+        String[] nameParts = data.get("name").split(" ");
+        String initials = nameParts.length >= 2
+            ? String.valueOf(nameParts[0].charAt(0)) + nameParts[nameParts.length - 1].charAt(0)
+            : String.valueOf(nameParts[0].charAt(0));
+
+        String[] colors = {"#4F46E5","#7C3AED","#2563EB","#DB2777","#059669","#D97706","#DC2626","#9333EA","#0891B2","#65A30D"};
+        String color = colors[new Random().nextInt(colors.length)];
+
+        Student student = Student.builder()
+            .name(data.get("name"))
+            .rollNumber(data.get("rollNumber"))
+            .email(data.get("email"))
+            .phone(data.get("phone"))
+            .department(data.get("department"))
+            .year(data.get("year"))
+            .className(data.get("className"))
+            .userId(user.getId())
+            .avatarInitials(initials.toUpperCase())
+            .avatarColor(color)
+            .active(true)
+            .faceRegistered(false)
+            .faceConfidenceThreshold(75.0)
+            .totalPresent(0)
+            .totalAbsent(0)
+            .totalLate(0)
+            .joinedAt(LocalDateTime.now())
+            .createdAt(LocalDateTime.now())
+            .updatedAt(LocalDateTime.now())
+            .build();
+
+        Student saved = studentRepo.save(student);
+        user.setLinkedId(saved.getId());
+        userRepo.save(user);
+        return saved;
+    }
+
+    public void removeStudent(String studentId) {
+        Student student = studentRepo.findById(studentId).orElseThrow();
+        authService.deactivateUser(student.getUserId());
+        student.setActive(false);
+        student.setUpdatedAt(LocalDateTime.now());
+        studentRepo.save(student);
+    }
+
+    public Student updateStudent(String studentId, Map<String, String> data) {
+        Student student = studentRepo.findById(studentId).orElseThrow();
+        if (data.containsKey("name"))       student.setName(data.get("name"));
+        if (data.containsKey("email"))      student.setEmail(data.get("email"));
+        if (data.containsKey("phone"))      student.setPhone(data.get("phone"));
+        if (data.containsKey("department")) student.setDepartment(data.get("department"));
+        if (data.containsKey("year"))       student.setYear(data.get("year"));
+        if (data.containsKey("className"))  student.setClassName(data.get("className"));
+        student.setUpdatedAt(LocalDateTime.now());
+        return studentRepo.save(student);
+    }
+
+    public Student registerFace(String studentId, List<Double> embedding) {
+        Student student = studentRepo.findById(studentId).orElseThrow();
+        student.setFaceEmbedding(embedding);
+        student.setFaceRegistered(true);
+        student.setUpdatedAt(LocalDateTime.now());
+        return studentRepo.save(student);
+    }
+
+    public Student removeFace(String studentId) {
+        Student student = studentRepo.findById(studentId).orElseThrow();
+        student.setFaceEmbedding(null);
+        student.setFaceRegistered(false);
+        student.setUpdatedAt(LocalDateTime.now());
+        return studentRepo.save(student);
+    }
+
+    // ── TEACHER MANAGEMENT ──────────────────────────────────────────
+
+    public Teacher addTeacher(Map<String, String> data) {
+        User user = authService.createUser(
+            data.get("name"),
+            data.get("username"),
+            data.get("password"),
+            "TEACHER",
+            data.get("email"),
+            data.get("phone")
+        );
+
+        String[] nameParts = data.get("name").split(" ");
+        String initials = nameParts.length >= 2
+            ? String.valueOf(nameParts[0].charAt(0)) + nameParts[nameParts.length - 1].charAt(0)
+            : String.valueOf(nameParts[0].charAt(0));
+
+        String[] colors = {"#4F46E5","#7C3AED","#2563EB","#DB2777","#059669","#D97706"};
+        String color = colors[new Random().nextInt(colors.length)];
+
+        List<String> classes  = Arrays.asList(data.getOrDefault("assignedClasses", "").split(","));
+        List<String> subjects = Arrays.asList(data.getOrDefault("subjects", "").split(","));
+
+        Teacher teacher = Teacher.builder()
+            .name(data.get("name"))
+            .employeeCode(data.get("employeeCode"))
+            .email(data.get("email"))
+            .phone(data.get("phone"))
+            .department(data.get("department"))
+            .designation(data.get("designation"))
+            .assignedClasses(classes)
+            .subjects(subjects)
+            .userId(user.getId())
+            .avatarInitials(initials.toUpperCase())
+            .avatarColor(color)
+            .active(true)
+            .totalSessionsCreated(0)
+            .joinedAt(LocalDateTime.now())
+            .createdAt(LocalDateTime.now())
+            .updatedAt(LocalDateTime.now())
+            .build();
+
+        Teacher saved = teacherRepo.save(teacher);
+        user.setLinkedId(saved.getId());
+        userRepo.save(user);
+        return saved;
+    }
+
+    public void removeTeacher(String teacherId) {
+        Teacher teacher = teacherRepo.findById(teacherId).orElseThrow();
+        authService.deactivateUser(teacher.getUserId());
+        teacher.setActive(false);
+        teacher.setUpdatedAt(LocalDateTime.now());
+        teacherRepo.save(teacher);
+    }
+
+    public Teacher updateTeacher(String teacherId, Map<String, String> data) {
+        Teacher teacher = teacherRepo.findById(teacherId).orElseThrow();
+        if (data.containsKey("name"))            teacher.setName(data.get("name"));
+        if (data.containsKey("email"))           teacher.setEmail(data.get("email"));
+        if (data.containsKey("phone"))           teacher.setPhone(data.get("phone"));
+        if (data.containsKey("department"))      teacher.setDepartment(data.get("department"));
+        if (data.containsKey("designation"))     teacher.setDesignation(data.get("designation"));
+        if (data.containsKey("assignedClasses")) teacher.setAssignedClasses(Arrays.asList(data.get("assignedClasses").split(",")));
+        if (data.containsKey("subjects"))        teacher.setSubjects(Arrays.asList(data.get("subjects").split(",")));
+        teacher.setUpdatedAt(LocalDateTime.now());
+        return teacherRepo.save(teacher);
+    }
+
+    // ── STATS & OVERVIEW ────────────────────────────────────────────
+
+    public Map<String, Object> getDashboardStats() {
+        Map<String, Object> stats = new HashMap<>();
+        stats.put("totalStudents",  studentRepo.count());
+        stats.put("totalTeachers",  teacherRepo.count());
+        stats.put("totalSessions",  sessionRepo.count());
+        stats.put("totalRecords",   attendanceRepo.count());
+        stats.put("openAlerts",     alertRepo.countByResolved(false));
+        stats.put("activeSessions", sessionRepo.findByStatus("ACTIVE").size());
+        return stats;
+    }
+
+    public List<Student> getAllStudents() { return studentRepo.findAll(); }
+    public List<Teacher> getAllTeachers() { return teacherRepo.findAll(); }
+    public List<AnomalyAlert> getUnresolvedAlerts() { return alertRepo.findByResolved(false); }
+    public List<AnomalyAlert> getAllAlerts() { return alertRepo.findAll(); }
+
+    public AnomalyAlert resolveAlert(String alertId, String resolvedBy, String note) {
+        AnomalyAlert alert = alertRepo.findById(alertId).orElseThrow();
+        alert.setResolved(true);
+        alert.setResolvedBy(resolvedBy);
+        alert.setResolvedNote(note);
+        alert.setResolvedAt(LocalDateTime.now());
+        return alertRepo.save(alert);
+    }
+
+    public List<User> getAllUsers() { return userRepo.findAll(); }
+}

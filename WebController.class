@@ -1,0 +1,71 @@
+package com.facetrack.service;
+
+import com.facetrack.model.User;
+import com.facetrack.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import java.time.LocalDateTime;
+import java.util.Optional;
+
+@Service
+public class AuthService {
+
+    @Autowired private UserRepository userRepo;
+
+    public User login(String username, String password) {
+        Optional<User> user = userRepo.findByUsernameAndPassword(username, password);
+        if (user.isPresent() && user.get().isActive()) {
+            User u = user.get();
+            u.setLastLogin(LocalDateTime.now());
+            userRepo.save(u);
+            return u;
+        }
+        return null;
+    }
+
+    public User getUserById(String id) {
+        return userRepo.findById(id).orElse(null);
+    }
+
+    public User getUserByUsername(String username) {
+        return userRepo.findByUsername(username).orElse(null);
+    }
+
+    public boolean usernameExists(String username) {
+        return userRepo.existsByUsername(username);
+    }
+
+    public User createUser(String name, String username, String password,
+                           String role, String email, String phone) {
+        User user = User.builder()
+            .name(name)
+            .username(username)
+            .password(password)
+            .role(role)
+            .email(email)
+            .phone(phone)
+            .active(true)
+            .createdAt(LocalDateTime.now())
+            .build();
+        return userRepo.save(user);
+    }
+
+    public User updatePassword(String userId, String newPassword) {
+        User user = userRepo.findById(userId).orElseThrow();
+        user.setPassword(newPassword);
+        user.setLastLogin(LocalDateTime.now());
+        return userRepo.save(user);
+    }
+
+    public void deactivateUser(String userId) {
+        User user = userRepo.findById(userId).orElseThrow();
+        user.setActive(false);
+        userRepo.save(user);
+    }
+
+    public void activateUser(String userId) {
+        User user = userRepo.findById(userId).orElseThrow();
+        user.setActive(true);
+        userRepo.save(user);
+    }
+}

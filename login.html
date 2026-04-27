@@ -1,0 +1,15 @@
+package com.facetrack.repository;
+
+import com.facetrack.model.AnomalyAlert;
+import org.springframework.data.mongodb.repository.MongoRepository;
+import java.util.List;
+
+public interface AnomalyAlertRepository extends MongoRepository<AnomalyAlert, String> {
+    List<AnomalyAlert> findByStudentId(String studentId);
+    List<AnomalyAlert> findByClassName(String className);
+    List<AnomalyAlert> findByResolved(boolean resolved);
+    List<AnomalyAlert> findBySessionId(String sessionId);
+    List<AnomalyAlert> findBySeverity(String severity);
+    List<AnomalyAlert> findByStudentIdAndResolved(String studentId, boolean resolved);
+    long countByResolved(boolean resolved);
+}

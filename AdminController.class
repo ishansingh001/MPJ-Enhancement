@@ -1,0 +1,15 @@
+package com.facetrack.repository;
+
+import com.facetrack.model.Teacher;
+import org.springframework.data.mongodb.repository.MongoRepository;
+import java.util.List;
+import java.util.Optional;
+
+public interface TeacherRepository extends MongoRepository<Teacher, String> {
+    Optional<Teacher> findByEmployeeCode(String employeeCode);
+    Optional<Teacher> findByUserId(String userId);
+    List<Teacher> findByDepartment(String department);
+    List<Teacher> findByAssignedClassesContaining(String className);
+    List<Teacher> findByActive(boolean active);
+    boolean existsByEmployeeCode(String employeeCode);
+}

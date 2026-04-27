@@ -1,0 +1,21 @@
+package com.facetrack.repository;
+
+import com.facetrack.model.AttendanceRecord;
+import org.springframework.data.mongodb.repository.MongoRepository;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+public interface AttendanceRepository extends MongoRepository<AttendanceRecord, String> {
+    List<AttendanceRecord> findBySessionId(String sessionId);
+    List<AttendanceRecord> findByStudentId(String studentId);
+    List<AttendanceRecord> findByStudentIdAndDate(String studentId, LocalDate date);
+    Optional<AttendanceRecord> findBySessionIdAndStudentId(String sessionId, String studentId);
+    List<AttendanceRecord> findByClassName(String className);
+    List<AttendanceRecord> findByClassNameAndDate(String className, LocalDate date);
+    List<AttendanceRecord> findByTeacherId(String teacherId);
+    List<AttendanceRecord> findByStudentIdOrderByDateDesc(String studentId);
+    long countBySessionId(String sessionId);
+    long countByStudentIdAndStatus(String studentId, String status);
+    boolean existsBySessionIdAndStudentId(String sessionId, String studentId);
+}

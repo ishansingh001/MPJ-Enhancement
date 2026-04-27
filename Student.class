@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>FaceTrack — Student</title>
+
+<!-- face-api.js: browser-side face recognition, no backend models needed -->
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{
+    --bg:#0f0f13;--sidebar:#13131c;--card:#1a1a24;
+    --border:#2a2a3a;--accent:#6366f1;--accent2:#8b5cf6;
+    --text:#f1f1f5;--muted:#9191a8;--input:#12121a;
+    --success:#22c55e;--error:#ef4444;--warning:#f59e0b;
+    --sidebar-w:240px;
+  }
+  body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,sans-serif;display:flex;min-height:100vh}
+  .sidebar{width:var(--sidebar-w);background:var(--sidebar);border-right:1px solid var(--border);display:flex;flex-direction:column;position:fixed;top:0;left:0;height:100vh;z-index:100}
+  .sidebar-logo{padding:20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+  .sidebar-logo .icon{width:36px;height:36px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px}
+  .sidebar-logo h2{font-size:16px;font-weight:700}
+  .sidebar-logo p{font-size:10px;color:var(--muted)}
+  .nav{flex:1;padding:12px 8px;overflow-y:auto}
+  .nav-section{font-size:10px;color:var(--muted);font-weight:600;letter-spacing:1px;padding:8px 10px 4px;text-transform:uppercase}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;color:var(--muted);transition:all .15s;margin-bottom:2px}
+  .nav-item:hover{background:rgba(99,102,241,.1);color:var(--text)}
+  .nav-item.active{background:rgba(99,102,241,.15);color:var(--accent)}
+  .nav-item .icon{font-size:16px;width:20px;text-align:center}
+  .sidebar-footer{padding:12px 8px;border-top:1px solid var(--border)}
+  .user-info{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px}
+  .avatar{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+  .user-info .details p{font-size:12px;font-weight:600}
+  .user-info .details span{font-size:10px;color:var(--muted)}
+  .btn-logout{width:100%;margin-top:6px;padding:8px;background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:8px;cursor:pointer;font-size:12px;transition:all .15s}
+  .btn-logout:hover{border-color:var(--error);color:var(--error)}
+  .main{margin-left:var(--sidebar-w);flex:1;display:flex;flex-direction:column}
+  .topbar{padding:16px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--bg);position:sticky;top:0;z-index:50}
+  .topbar h1{font-size:18px;font-weight:700}
+  .topbar p{font-size:12px;color:var(--muted)}
+  .content{padding:24px;flex:1}
+  .page{display:none}
+  .page.active{display:block}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden;margin-bottom:20px}
+  .card-body{padding:20px}
+  .card-header{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+  .card-header h3{font-size:14px;font-weight:600}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;padding:10px 16px;text-align:left;border-bottom:1px solid var(--border)}
+  td{padding:12px 16px;font-size:13px;border-bottom:1px solid rgba(42,42,58,.5)}
+  tr:last-child td{border-bottom:none}
+  .badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600}
+  .badge.present{background:rgba(34,197,94,.1);color:var(--success)}
+  .badge.late{background:rgba(245,158,11,.1);color:var(--warning)}
+  .badge.absent{background:rgba(239,68,68,.1);color:var(--error)}
+  .badge.active{background:rgba(34,197,94,.1);color:var(--success)}
+  .btn{padding:7px 14px;border-radius:8px;border:none;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s}
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-primary:hover{opacity:.85}
+  .btn-primary:disabled{opacity:.4;cursor:not-allowed}
+  .btn-ghost{background:transparent;border:1px solid var(--border);color:var(--muted)}
+  .toast{position:fixed;bottom:24px;right:24px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 18px;font-size:13px;z-index:300;transform:translateY(100px);opacity:0;transition:all .3s;max-width:360px}
+  .toast.show{transform:translateY(0);opacity:1}
+  .toast.success{border-color:rgba(34,197,94,.3);color:var(--success)}
+  .toast.error{border-color:rgba(239,68,68,.3);color:var(--error)}
+  .toast.warning{border-color:rgba(245,158,11,.3);color:var(--warning)}
+  .empty{text-align:center;padding:40px;color:var(--muted);font-size:13px}
+  .stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:16px;margin-bottom:24px}
+  .stat-card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px;text-align:center}
+  .stat-card .label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px}
+  .stat-card .value{font-size:28px;font-weight:700;color:var(--accent)}
+  .stat-card .sub{font-size:11px;color:var(--muted);margin-top:4px}
+  .session-card{background:var(--card);border:1px solid rgba(99,102,241,.3);border-radius:16px;padding:24px;margin-bottom:16px;border-left:4px solid var(--accent)}
+  .session-title{font-size:16px;font-weight:700;margin-bottom:6px}
+  .session-meta{font-size:12px;color:var(--muted);margin-bottom:16px}
+  .session-info{display:flex;gap:20px;flex-wrap:wrap;margin-bottom:16px}
+  .session-info-item{font-size:12px}
+  .session-info-item .key{color:var(--muted);margin-bottom:2px;text-transform:uppercase;font-size:10px;letter-spacing:.5px}
+  .session-info-item .val{font-weight:600}
+  .camera-container{background:#000;border-radius:12px;overflow:hidden;position:relative;margin-bottom:16px}
+  #cameraVideo{width:100%;display:block;border-radius:12px;transform:scaleX(-1)}
+  .camera-overlay{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:160px;height:160px;border:2px solid var(--accent);border-radius:50%;box-shadow:0 0 0 9999px rgba(0,0,0,.4);transition:border-color .3s,box-shadow .3s}
+  .camera-overlay.detected{border-color:var(--success);box-shadow:0 0 0 9999px rgba(0,0,0,.4),0 0 16px rgba(34,197,94,.4)}
+  .camera-status{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);border:1px solid var(--border);padding:4px 12px;border-radius:20px;font-size:11px;backdrop-filter:blur(8px);white-space:nowrap}
+  .mark-btn{width:100%;padding:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;border-radius:12px;color:#fff;font-size:15px;font-weight:700;cursor:pointer;transition:opacity .2s,transform .1s;box-shadow:0 4px 20px rgba(99,102,241,.3)}
+  .mark-btn:hover:not(:disabled){opacity:.9}
+  .mark-btn:active:not(:disabled){transform:scale(.98)}
+  .mark-btn:disabled{opacity:.4;cursor:not-allowed}
+  .result-card{border-radius:12px;padding:20px;margin-top:16px;text-align:center;display:none}
+  .result-card.success{background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2)}
+  .result-card.error{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2)}
+  .result-icon{font-size:40px;margin-bottom:10px}
+  .result-title{font-size:18px;font-weight:700;margin-bottom:6px}
+  .result-sub{font-size:13px;color:var(--muted)}
+  .profile-card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:28px;text-align:center;margin-bottom:20px}
+  .profile-avatar{width:72px;height:72px;border-radius:20px;display:inline-flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;margin-bottom:12px}
+  .profile-name{font-size:20px;font-weight:700;margin-bottom:4px}
+  .profile-meta{font-size:13px;color:var(--muted);margin-bottom:16px}
+  .profile-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:left;margin-top:16px;border-top:1px solid var(--border);padding-top:16px}
+  .profile-field .key{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px}
+  .profile-field .val{font-size:13px;font-weight:500}
+
+  /* face-api.js model loading banner */
+  .faceapi-banner{
+    display:flex;align-items:center;gap:8px;
+    padding:8px 14px;margin-bottom:16px;
+    background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);
+    border-radius:8px;font-size:12px;color:var(--warning);
+  }
+  .faceapi-banner.ready{background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.2);color:var(--success)}
+  .faceapi-dot{width:8px;height:8px;border-radius:50%;background:var(--warning);flex-shrink:0;animation:pulse 1.5s infinite}
+  .faceapi-banner.ready .faceapi-dot{background:var(--success);animation:none}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="sidebar-logo">
+    <div class="icon">🎒</div>
+    <div><h2>FaceTrack</h2><p>Student Panel</p></div>
+  </div>
+  <nav class="nav">
+    <div class="nav-section">Overview</div>
+    <div class="nav-item active" onclick="showPage('dashboard',this)">
+      <span class="icon">📊</span>Dashboard
+    </div>
+    <div class="nav-section">Attendance</div>
+    <div class="nav-item" onclick="showPage('mark',this)">
+      <span class="icon">✅</span>Mark Attendance
+    </div>
+    <div class="nav-item" onclick="showPage('history',this)">
+      <span class="icon">📁</span>My History
+    </div>
+    <div class="nav-section">Account</div>
+    <div class="nav-item" onclick="showPage('profile',this)">
+      <span class="icon">👤</span>My Profile
+    </div>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="user-info">
+      <div class="avatar" id="sidebarAvatar" style="background:var(--accent)">S</div>
+      <div class="details">
+        <p id="sidebarName">Student</p>
+        <span id="sidebarClass">—</span>
+      </div>
+    </div>
+    <button class="btn-logout" onclick="logout()">🚪 Sign Out</button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="topbar">
+    <div>
+      <h1 id="pageTitle">Dashboard</h1>
+      <p id="pageSubtitle">Your attendance overview</p>
+    </div>
+    <div style="font-size:12px;color:var(--muted)" id="currentTime"></div>
+  </div>
+
+  <div class="content">
+
+    <!-- DASHBOARD -->
+    <div class="page active" id="page-dashboard">
+      <div class="stats-grid">
+        <div class="stat-card"><div class="label">Present</div><div class="value" id="statPresent" style="color:var(--success)">—</div><div class="sub">Classes attended</div></div>
+        <div class="stat-card"><div class="label">Late</div><div class="value" id="statLate" style="color:var(--warning)">—</div><div class="sub">Late arrivals</div></div>
+        <div class="stat-card"><div class="label">Percentage</div><div class="value" id="statPct">—</div><div class="sub">Attendance rate</div></div>
+        <div class="stat-card"><div class="label">Total</div><div class="value" id="statTotal">—</div><div class="sub">Sessions marked</div></div>
+      </div>
+      <h2 style="font-size:15px;font-weight:700;margin-bottom:14px">Active Sessions for Your Class</h2>
+      <div id="dashActiveSessions"><div class="empty">Loading...</div></div>
+    </div>
+
+    <!-- MARK ATTENDANCE -->
+    <div class="page" id="page-mark">
+      <div id="markContainer"><div class="empty">Looking for active sessions in your class...</div></div>
+    </div>
+
+    <!-- HISTORY -->
+    <div class="page" id="page-history">
+      <div class="card">
+        <div class="card-header">
+          <h3>My Attendance History</h3>
+          <button class="btn btn-ghost" onclick="loadHistory()" style="font-size:11px">🔄 Refresh</button>
+        </div>
+        <table><thead><tr>
+          <th>Date</th><th>Subject</th><th>Class</th><th>Status</th><th>GPS</th><th>Face</th><th>Score</th><th>Teacher</th>
+        </tr></thead>
+        <tbody id="historyTable"><tr><td colspan="8" class="empty">Loading...</td></tr></tbody></table>
+      </div>
+    </div>
+
+    <!-- PROFILE -->
+    <div class="page" id="page-profile">
+      <div class="profile-card" id="profileCard"><div class="empty">Loading profile...</div></div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ══════════════════════════════════════════════════════════════════════
+//  face-api.js — load models from CDN in the background
+// ══════════════════════════════════════════════════════════════════════
+
+const FACE_API_MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model';
+let faceApiReady = false;
+
+const TINY_OPTS = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+
+(async function loadFaceModels() {
+  try {
+    await Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri(FACE_API_MODEL_URL),
+      faceapi.nets.faceLandmark68TinyNet.loadFromUri(FACE_API_MODEL_URL),
+      faceapi.nets.faceRecognitionNet.loadFromUri(FACE_API_MODEL_URL),
+    ]);
+    faceApiReady = true;
+    console.log('✅ face-api.js models ready');
+    // Update any banner that's currently showing
+    document.querySelectorAll('.faceapi-banner').forEach(b => {
+      b.className = 'faceapi-banner ready';
+      b.innerHTML = '<div class="faceapi-dot"></div> Face recognition ready';
+    });
+  } catch (err) {
+    console.error('face-api.js load failed:', err);
+  }
+})();
+
+// ── AUTH ─────────────────────────────────────────────────────────────
+const role = sessionStorage.getItem('role');
+if (!role || role !== 'STUDENT') window.location.href = '/login.html';
+const studentId   = sessionStorage.getItem('linkedId');
+const studentName = sessionStorage.getItem('name') || 'Student';
+document.getElementById('sidebarName').textContent   = studentName;
+document.getElementById('sidebarAvatar').textContent = studentName.charAt(0).toUpperCase();
+
+let studentProfile  = null;
+let currentPosition = null;
+let cameraStream    = null;
+let cameraReady     = false;
+let faceDetectLoop  = null; // interval for live face detection feedback
+
+async function loadStudentProfile() {
+  if (!studentId) return;
+  studentProfile = await fetch('/api/student/profile/' + studentId).then(r => r.json());
+  document.getElementById('sidebarClass').textContent        = studentProfile.className || '—';
+  document.getElementById('sidebarAvatar').style.background = studentProfile.avatarColor || 'var(--accent)';
+}
+
+// ── TIME ─────────────────────────────────────────────────────────────
+function updateTime() {
+  document.getElementById('currentTime').textContent =
+    new Date().toLocaleString('en-IN', {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+}
+updateTime(); setInterval(updateTime, 1000);
+
+// ── NAV ──────────────────────────────────────────────────────────────
+function showPage(name, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  el.classList.add('active');
+  const titles = {dashboard:'Dashboard', mark:'Mark Attendance', history:'My History', profile:'My Profile'};
+  document.getElementById('pageTitle').textContent = titles[name] || name;
+  if (name === 'mark')    loadMarkPage();
+  if (name === 'history') loadHistory();
+  if (name === 'profile') loadProfile();
+  if (name !== 'mark')    stopCamera();
+}
+
+// ── TOAST ────────────────────────────────────────────────────────────
+function toast(msg, type = 'success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast show ' + type;
+  setTimeout(() => t.className = 'toast', 4000);
+}
+
+// ── STATS ────────────────────────────────────────────────────────────
+async function loadStats() {
+  const s = await fetch('/api/student/attendance/stats/' + studentId).then(r => r.json());
+  document.getElementById('statPresent').textContent = s.totalPresent  || 0;
+  document.getElementById('statLate').textContent    = s.totalLate     || 0;
+  document.getElementById('statPct').textContent     = (s.attendancePercentage || 0) + '%';
+  document.getElementById('statTotal').textContent   = s.totalMarked   || 0;
+}
+
+// ── DASHBOARD SESSIONS ───────────────────────────────────────────────
+async function loadDashboardSessions() {
+  if (!studentProfile) return;
+  const sessions  = await fetch('/api/student/sessions/active/' + studentProfile.className).then(r => r.json());
+  const container = document.getElementById('dashActiveSessions');
+  if (!sessions.length) {
+    container.innerHTML = '<div class="empty">No active sessions right now. Your teacher will start one when it\'s time.</div>';
+    return;
+  }
+  container.innerHTML = sessions.map(s => `
+    <div class="session-card">
+      <div class="session-title">${s.subject}</div>
+      <div class="session-meta">${s.className} · by ${s.teacherName} · ${s.faceRequired ? 'Face + GPS required' : 'GPS only'}</div>
+      <div class="session-info">
+        <div class="session-info-item"><div class="key">Ends At</div><div class="val" style="color:var(--warning)">${formatTime(s.endTime)}</div></div>
+        <div class="session-info-item"><div class="key">Duration</div><div class="val">${s.durationMinutes} min</div></div>
+        <div class="session-info-item"><div class="key">Marked</div><div class="val">${s.totalMarked}/${s.totalStudents}</div></div>
+      </div>
+      <button class="mark-btn" onclick="showPage('mark', document.querySelectorAll('.nav-item')[2])">
+        ✅ Mark My Attendance
+      </button>
+    </div>`).join('');
+}
+
+// ── MARK PAGE ─────────────────────────────────────────────────────────
+async function loadMarkPage() {
+  if (!studentProfile) return;
+  const sessions  = await fetch('/api/student/sessions/active/' + studentProfile.className).then(r => r.json());
+  const container = document.getElementById('markContainer');
+
+  if (!sessions.length) {
+    container.innerHTML = `
+      <div style="text-align:center;padding:60px 20px">
+        <div style="font-size:48px;margin-bottom:16px">😴</div>
+        <h3 style="font-size:18px;font-weight:700;margin-bottom:8px">No Active Sessions</h3>
+        <p style="color:var(--muted);font-size:13px">Your teacher hasn't started a session yet.<br>Check back when your class is about to begin.</p>
+        <button class="btn btn-ghost" onclick="loadMarkPage()" style="margin-top:20px">🔄 Refresh</button>
+      </div>`;
+    return;
+  }
+
+  const session = sessions[0];
+  const check   = await fetch(`/api/student/attendance/check/${session.id}/${studentId}`).then(r => r.json());
+
+  if (check.marked) {
+    container.innerHTML = `
+      <div class="result-card success" style="display:block">
+        <div class="result-icon">✅</div>
+        <div class="result-title">Already Marked!</div>
+        <div class="result-sub">You've already marked attendance for<br><strong>${session.subject}</strong> today.</div>
+      </div>`;
+    return;
+  }
+
+  // Show face-api.js status banner if face is required
+  const faceBanner = session.faceRequired ? `
+    <div class="faceapi-banner ${faceApiReady ? 'ready' : ''}" id="faceapiBanner">
+      <div class="faceapi-dot"></div>
+      <span>${faceApiReady ? 'Face recognition ready' : 'Loading face recognition models…'}</span>
+    </div>` : '';
+
+  container.innerHTML = `
+    <div class="session-card">
+      <div class="session-title">${session.subject}</div>
+      <div class="session-meta">${session.className} · ${session.teacherName} · Ends ${formatTime(session.endTime)}</div>
+
+      ${faceBanner}
+
+      <div id="cameraSection">
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;font-weight:600;text-transform:uppercase;letter-spacing:.5px">
+          ${session.faceRequired ? 'Face Verification' : 'GPS Verification Only'}
+        </div>
+        ${session.faceRequired ? `
+        <div class="camera-container" style="max-width:320px;margin:0 auto">
+          <video id="cameraVideo" autoplay playsinline muted></video>
+          <div class="camera-overlay" id="cameraOverlay"></div>
+          <div class="camera-status" id="cameraStatus">📷 Starting camera...</div>
+        </div>
+        <div style="text-align:center;margin-bottom:16px;font-size:12px;color:var(--muted)">
+          Position your face inside the circle
+        </div>` : `
+        <div style="text-align:center;padding:24px;background:rgba(99,102,241,.06);border:1px solid rgba(99,102,241,.15);border-radius:12px;margin-bottom:16px">
+          <div style="font-size:32px;margin-bottom:8px">📍</div>
+          <div style="font-size:13px;color:var(--muted)">GPS location will be captured when you mark attendance</div>
+        </div>`}
+        <div id="gpsStatus" style="font-size:12px;color:var(--muted);text-align:center;margin-bottom:16px">📍 Getting your location...</div>
+      </div>
+
+      <button class="mark-btn" id="markBtn" onclick="markAttendance('${session.id}', ${session.faceRequired})" disabled>
+        ⏳ Getting Ready...
+      </button>
+      <div class="result-card" id="resultCard"></div>
+    </div>`;
+
+  // GPS
+  navigator.geolocation.watchPosition(pos => {
+    currentPosition = pos;
+    document.getElementById('gpsStatus').innerHTML =
+      `✅ Location ready — <span style="color:var(--success)">${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}</span>`;
+    checkReadyToMark(session.faceRequired);
+  }, () => {
+    document.getElementById('gpsStatus').innerHTML = '❌ Location access denied. Please enable GPS.';
+  }, {enableHighAccuracy: true});
+
+  if (session.faceRequired) startCamera();
+}
+
+// ── CAMERA ───────────────────────────────────────────────────────────
+
+async function startCamera() {
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user'}, audio: false});
+    const video  = document.getElementById('cameraVideo');
+    if (!video) return;
+    video.srcObject = cameraStream;
+    cameraReady = true;
+    document.getElementById('cameraStatus').textContent = '🟢 Camera ready — look at the circle';
+    checkReadyToMark(true);
+    startFaceDetectFeedback(video);
+  } catch (e) {
+    const status = document.getElementById('cameraStatus');
+    if (status) status.textContent = '❌ Camera access denied';
+    cameraReady = false;
+  }
+}
+
+/** Live face detection feedback — updates the oval colour only, no descriptors yet. */
+function startFaceDetectFeedback(video) {
+  clearInterval(faceDetectLoop);
+  faceDetectLoop = setInterval(async () => {
+    if (!faceApiReady || !video.srcObject) return;
+    const det     = await faceapi.detectSingleFace(video, TINY_OPTS);
+    const overlay = document.getElementById('cameraOverlay');
+    const status  = document.getElementById('cameraStatus');
+    if (!overlay || !status) return;
+    if (det) {
+      overlay.className = 'camera-overlay detected';
+      status.textContent = `🟢 Face detected (${(det.score * 100).toFixed(0)}%)`;
+    } else {
+      overlay.className = 'camera-overlay';
+      status.textContent = '👤 No face — move closer or improve lighting';
+    }
+  }, 600);
+}
+
+function stopCamera() {
+  clearInterval(faceDetectLoop);
+  faceDetectLoop = null;
+  if (cameraStream) {
+    cameraStream.getTracks().forEach(t => t.stop());
+    cameraStream = null;
+  }
+  cameraReady = false;
+}
+
+function checkReadyToMark(faceRequired) {
+  const btn = document.getElementById('markBtn');
+  if (!btn) return;
+  const gpsOk  = !!currentPosition;
+  const faceOk = !faceRequired || cameraReady;
+  if (gpsOk && faceOk) {
+    btn.disabled    = false;
+    btn.textContent = '✅ Mark My Attendance';
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════
+//  MARK ATTENDANCE — real face recognition via face-api.js
+// ══════════════════════════════════════════════════════════════════════
+
+async function markAttendance(sessionId, faceRequired) {
+  const btn = document.getElementById('markBtn');
+  btn.disabled    = true;
+  btn.textContent = '⏳ Verifying...';
+
+  try {
+    if (faceRequired) {
+      // ── REAL face recognition path ─────────────────────────────────
+      if (!faceApiReady) {
+        toast('Face models still loading — wait a moment', 'error');
+        btn.disabled    = false;
+        btn.textContent = '✅ Mark My Attendance';
+        return;
+      }
+
+      const video = document.getElementById('cameraVideo');
+      btn.textContent = '🔍 Detecting face…';
+
+      // Try up to 3 times to get a descriptor (user may blink/move)
+      let descriptor = null;
+      for (let attempt = 0; attempt < 3 && !descriptor; attempt++) {
+        const result = await faceapi
+          .detectSingleFace(video, TINY_OPTS)
+          .withFaceLandmarks(true)
+          .withFaceDescriptor();
+        if (result) descriptor = Array.from(result.descriptor);
+        else await new Promise(r => setTimeout(r, 400));
+      }
+
+      if (!descriptor) {
+        const rc = document.getElementById('resultCard');
+        rc.style.display = 'block';
+        rc.className = 'result-card error';
+        rc.innerHTML = `<div class="result-icon">❌</div><div class="result-title" style="color:var(--error)">No Face Detected</div><div class="result-sub">Look directly at the camera in good lighting and try again.</div>`;
+        btn.disabled    = false;
+        btn.textContent = '🔄 Try Again';
+        return;
+      }
+
+      btn.textContent = '🔒 Verifying identity…';
+
+      // Send descriptor + location to verify-and-mark in one call
+      const res = await fetch('/api/student/attendance/verify-and-mark', {
+        method:  'POST',
+        headers: {'Content-Type': 'application/json'},
+        body:    JSON.stringify({
+          sessionId,
+          studentId,
+          latitude:   currentPosition.coords.latitude,
+          longitude:  currentPosition.coords.longitude,
+          descriptor  // 128-dim float array from face-api.js
+        })
+      }).then(r => r.json());
+
+      stopCamera();
+      showAttendanceResult(res, btn);
+
+    } else {
+      // ── GPS-only path (no face required) ──────────────────────────
+      const res = await fetch('/api/student/attendance/mark', {
+        method:  'POST',
+        headers: {'Content-Type': 'application/json'},
+        body:    JSON.stringify({
+          sessionId,
+          studentId,
+          latitude:       currentPosition.coords.latitude,
+          longitude:      currentPosition.coords.longitude,
+          faceConfidence: 100  // face not required, full score
+        })
+      }).then(r => r.json());
+
+      showAttendanceResult(res, btn);
+    }
+
+  } catch (err) {
+    toast('Server error — check console', 'error');
+    btn.disabled    = false;
+    btn.textContent = '🔄 Try Again';
+  }
+}
+
+function showAttendanceResult(res, btn) {
+  const resultCard = document.getElementById('resultCard');
+  resultCard.style.display = 'block';
+
+  if (res.success) {
+    resultCard.className = 'result-card success';
+    resultCard.innerHTML = `
+      <div class="result-icon">${res.status === 'LATE' ? '⚠️' : '✅'}</div>
+      <div class="result-title" style="color:${res.status === 'LATE' ? 'var(--warning)' : 'var(--success)'}">
+        ${res.status === 'LATE' ? 'Marked Late' : 'Marked Present'}
+      </div>
+      <div class="result-sub">
+        GPS: ${res.gpsValid ? '✅ Valid' : '❌ Outside range'} · 
+        Face: ${res.faceMatched !== false ? '✅ Verified' : '⚠️ Low confidence'} · 
+        Score: ${Math.round(res.verificationScore || res.confidence || 0)}%
+      </div>`;
+    btn.style.display = 'none';
+    toast('Attendance marked as ' + res.status, res.status === 'LATE' ? 'warning' : 'success');
+    loadStats();
+  } else {
+    resultCard.className = 'result-card error';
+    resultCard.innerHTML = `
+      <div class="result-icon">❌</div>
+      <div class="result-title" style="color:var(--error)">Failed</div>
+      <div class="result-sub">${res.message}</div>`;
+    btn.disabled    = false;
+    btn.textContent = '🔄 Try Again';
+    toast(res.message, 'error');
+  }
+}
+
+// ── HISTORY ──────────────────────────────────────────────────────────
+async function loadHistory() {
+  const records = await fetch('/api/student/attendance/history/' + studentId).then(r => r.json());
+  const tb = document.getElementById('historyTable');
+  if (!records.length) { tb.innerHTML = '<tr><td colspan="8" class="empty">No attendance records yet</td></tr>'; return; }
+  tb.innerHTML = records.map(r => `
+    <tr>
+      <td>${formatDate(r.date)}</td>
+      <td>${r.subject}</td>
+      <td>${r.className}</td>
+      <td><span class="badge ${r.status.toLowerCase()}">${r.status}</span></td>
+      <td>${r.gpsValid ? '✅' : '❌'} ${r.distanceFromSession}m</td>
+      <td>${r.faceValid ? '✅' : '❌'} ${r.faceConfidence}%</td>
+      <td>${r.verificationScore}%</td>
+      <td style="color:var(--muted);font-size:11px">${r.teacherName}</td>
+    </tr>`).join('');
+}
+
+// ── PROFILE ──────────────────────────────────────────────────────────
+function loadProfile() {
+  if (!studentProfile) return;
+  const s = studentProfile;
+  document.getElementById('profileCard').innerHTML = `
+    <div class="profile-avatar" style="background:${s.avatarColor}">${s.avatarInitials}</div>
+    <div class="profile-name">${s.name}</div>
+    <div class="profile-meta">${s.className} · ${s.department} · ${s.year} Year</div>
+    <span class="badge ${s.faceRegistered ? 'present' : 'absent'}">${s.faceRegistered ? '✓ Face Registered' : '✗ Face Not Registered'}</span>
+    <div class="profile-grid">
+      <div class="profile-field"><div class="key">Roll Number</div><div class="val">${s.rollNumber}</div></div>
+      <div class="profile-field"><div class="key">Year</div><div class="val">${s.year}</div></div>
+      <div class="profile-field"><div class="key">Department</div><div class="val">${s.department}</div></div>
+      <div class="profile-field"><div class="key">Email</div><div class="val">${s.email || '—'}</div></div>
+      <div class="profile-field"><div class="key">Phone</div><div class="val">${s.phone || '—'}</div></div>
+      <div class="profile-field"><div class="key">Joined</div><div class="val">${formatDate(s.joinedAt)}</div></div>
+    </div>`;
+}
+
+// ── UTILS ────────────────────────────────────────────────────────────
+function formatTime(dt) { if (!dt) return '—'; return new Date(dt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); }
+function formatDate(d)  { if (!d)  return '—'; return new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}); }
+function logout()       { stopCamera(); sessionStorage.clear(); window.location.href = '/login.html'; }
+
+// ── INIT ─────────────────────────────────────────────────────────────
+loadStudentProfile().then(() => {
+  loadStats();
+  loadDashboardSessions();
+});
+setInterval(() => { loadStats(); loadDashboardSessions(); }, 30000);
+</script>
+</body>
+</html>

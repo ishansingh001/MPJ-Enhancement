@@ -1,0 +1,238 @@
+package com.facetrack.service;
+
+import com.facetrack.model.*;
+import com.facetrack.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.*;
+
+@Service
+public class AttendanceService {
+
+    @Autowired private AttendanceSessionRepository sessionRepo;
+    @Autowired private AttendanceRepository attendanceRepo;
+    @Autowired private StudentRepository studentRepo;
+    @Autowired private TeacherRepository teacherRepo;
+    @Autowired private AnomalyAlertRepository alertRepo;
+    @Autowired private GpsService gpsService;
+    @Autowired private FaceRecognitionService faceService;
+
+    // ── SESSION MANAGEMENT ──────────────────────────────────────────
+
+    public AttendanceSession createSession(String teacherId, String className,
+                                           String subject, int durationMinutes,
+                                           double lat, double lng,
+                                           double allowedRadius, boolean faceRequired,
+                                           String notes) {
+        Teacher teacher = teacherRepo.findById(teacherId).orElseThrow();
+
+        AttendanceSession session = AttendanceSession.builder()
+            .teacherId(teacherId)
+            .teacherName(teacher.getName())
+            .className(className)
+            .subject(subject)
+            .department(teacher.getDepartment())
+            .status("ACTIVE")
+            .startTime(LocalDateTime.now())
+            .endTime(LocalDateTime.now().plusMinutes(durationMinutes))
+            .durationMinutes(durationMinutes)
+            .latitude(lat)
+            .longitude(lng)
+            .allowedRadiusMeters(allowedRadius)
+            .totalStudents((int) studentRepo.countByClassName(className))
+            .totalMarked(0)
+            .faceRequired(faceRequired)
+            .notes(notes)
+            .createdAt(LocalDateTime.now())
+            .updatedAt(LocalDateTime.now())
+            .build();
+
+        teacher.setTotalSessionsCreated(teacher.getTotalSessionsCreated() + 1);
+        teacherRepo.save(teacher);
+
+        return sessionRepo.save(session);
+    }
+
+    public AttendanceSession closeSession(String sessionId) {
+        AttendanceSession session = sessionRepo.findById(sessionId).orElseThrow();
+        session.setStatus("CLOSED");
+        session.setEndTime(LocalDateTime.now());
+        session.setUpdatedAt(LocalDateTime.now());
+        return sessionRepo.save(session);
+    }
+
+    public void expireOldSessions() {
+        List<AttendanceSession> active = sessionRepo.findByStatus("ACTIVE");
+        LocalDateTime now = LocalDateTime.now();
+        for (AttendanceSession s : active) {
+            if (s.getEndTime().isBefore(now)) {
+                s.setStatus("EXPIRED");
+                s.setUpdatedAt(now);
+                sessionRepo.save(s);
+            }
+        }
+    }
+
+    public AttendanceSession extendSession(String sessionId, int extraMinutes) {
+        AttendanceSession session = sessionRepo.findById(sessionId).orElseThrow();
+        session.setEndTime(session.getEndTime().plusMinutes(extraMinutes));
+        session.setDurationMinutes(session.getDurationMinutes() + extraMinutes);
+        session.setUpdatedAt(LocalDateTime.now());
+        return sessionRepo.save(session);
+    }
+
+    // ── MARK ATTENDANCE ─────────────────────────────────────────────
+
+    public Map<String, Object> markAttendance(String sessionId, String studentId,
+                                               double studentLat, double studentLng,
+                                               double faceConfidence) {
+        Map<String, Object> result = new HashMap<>();
+
+        AttendanceSession session = sessionRepo.findById(sessionId).orElse(null);
+        if (session == null) { result.put("success", false); result.put("message", "Session not found"); return result; }
+
+        if (!"ACTIVE".equals(session.getStatus())) { result.put("success", false); result.put("message", "Session is no longer active"); return result; }
+
+        if (LocalDateTime.now().isAfter(session.getEndTime())) {
+            session.setStatus("EXPIRED");
+            sessionRepo.save(session);
+            result.put("success", false); result.put("message", "Session has expired"); return result;
+        }
+
+        if (attendanceRepo.existsBySessionIdAndStudentId(sessionId, studentId)) {
+            result.put("success", false); result.put("message", "Attendance already marked"); return result;
+        }
+
+        Student student = studentRepo.findById(studentId).orElse(null);
+        if (student == null) { result.put("success", false); result.put("message", "Student not found"); return result; }
+
+        // GPS check
+        double distance = gpsService.calculateDistance(
+            session.getLatitude(), session.getLongitude(), studentLat, studentLng);
+        boolean gpsValid = distance <= session.getAllowedRadiusMeters();
+
+        // Face check
+        boolean faceValid = !session.isFaceRequired() || faceConfidence >= student.getFaceConfidenceThreshold();
+
+        // Status
+        long minutesLate = java.time.Duration.between(session.getStartTime(), LocalDateTime.now()).toMinutes();
+        String status = minutesLate > 10 ? "LATE" : "PRESENT";
+
+        // Verification score
+        double gpsScore  = gpsValid  ? 95 + Math.random() * 5 : Math.max(0, 100 - (distance / session.getAllowedRadiusMeters()) * 50);
+        double faceScore = faceValid ? faceConfidence : faceConfidence * 0.5;
+        double verScore  = (faceScore * 0.6) + (gpsScore * 0.4);
+
+        AttendanceRecord record = AttendanceRecord.builder()
+            .sessionId(sessionId)
+            .studentId(studentId)
+            .studentName(student.getName())
+            .rollNumber(student.getRollNumber())
+            .className(session.getClassName())
+            .subject(session.getSubject())
+            .department(session.getDepartment())
+            .teacherId(session.getTeacherId())
+            .teacherName(session.getTeacherName())
+            .date(LocalDate.now())
+            .markedAt(LocalDateTime.now())
+            .status(status)
+            .studentLat(studentLat)
+            .studentLng(studentLng)
+            .distanceFromSession(Math.round(distance * 10.0) / 10.0)
+            .gpsValid(gpsValid)
+            .faceConfidence(Math.round(faceConfidence * 10.0) / 10.0)
+            .faceValid(faceValid)
+            .verificationScore(Math.round(verScore * 10.0) / 10.0)
+            .anomalyFlagged(!gpsValid || !faceValid)
+            .anomalyReason(!gpsValid ? "Outside allowed GPS radius" : !faceValid ? "Face confidence too low" : null)
+            .createdAt(LocalDateTime.now())
+            .updatedAt(LocalDateTime.now())
+            .build();
+
+        attendanceRepo.save(record);
+
+        // Update student counters
+        if ("PRESENT".equals(status)) student.setTotalPresent(student.getTotalPresent() + 1);
+        else student.setTotalLate(student.getTotalLate() + 1);
+        student.setUpdatedAt(LocalDateTime.now());
+        studentRepo.save(student);
+
+        // Update session counter
+        session.setTotalMarked(session.getTotalMarked() + 1);
+        session.setUpdatedAt(LocalDateTime.now());
+        sessionRepo.save(session);
+
+        // Flag anomaly if needed
+        if (!gpsValid || !faceValid) {
+            alertRepo.save(AnomalyAlert.builder()
+                .studentId(studentId)
+                .studentName(student.getName())
+                .rollNumber(student.getRollNumber())
+                .className(student.getClassName())
+                .sessionId(sessionId)
+                .type(!gpsValid ? "LOCATION_MISMATCH" : "FACE_MISMATCH")
+                .severity(!gpsValid ? "HIGH" : "MEDIUM")
+                .message(!gpsValid
+                    ? student.getName() + " checked in from " + (int) distance + "m away (limit: " + (int) session.getAllowedRadiusMeters() + "m)"
+                    : student.getName() + " face confidence too low (" + (int) faceConfidence + "%)")
+                .faceConfidence(faceConfidence)
+                .gpsDistance(distance)
+                .resolved(false)
+                .triggeredAt(LocalDateTime.now())
+                .build());
+        }
+
+        result.put("success", true);
+        result.put("status", status);
+        result.put("gpsValid", gpsValid);
+        result.put("faceValid", faceValid);
+        result.put("distance", distance);
+        result.put("verificationScore", verScore);
+        result.put("message", "Attendance marked as " + status);
+        return result;
+    }
+
+    // ── QUERIES ─────────────────────────────────────────────────────
+
+    public List<AttendanceSession> getTeacherSessions(String teacherId) {
+        return sessionRepo.findByTeacherId(teacherId);
+    }
+
+    public List<AttendanceSession> getActiveSessions() {
+        return sessionRepo.findByStatus("ACTIVE");
+    }
+
+    public List<AttendanceRecord> getSessionRecords(String sessionId) {
+        return attendanceRepo.findBySessionId(sessionId);
+    }
+
+    public List<AttendanceRecord> getStudentHistory(String studentId) {
+        return attendanceRepo.findByStudentIdOrderByDateDesc(studentId);
+    }
+
+    public List<AttendanceRecord> getClassAttendance(String className) {
+        return attendanceRepo.findByClassName(className);
+    }
+
+    public Map<String, Object> getStudentStats(String studentId) {
+        Map<String, Object> stats = new HashMap<>();
+        long present = attendanceRepo.countByStudentIdAndStatus(studentId, "PRESENT");
+        long late    = attendanceRepo.countByStudentIdAndStatus(studentId, "LATE");
+        long total   = present + late;
+        stats.put("totalPresent", present);
+        stats.put("totalLate", late);
+        stats.put("totalMarked", total);
+        stats.put("attendancePercentage", total > 0 ? Math.round((present / (double) total) * 100) : 0);
+        return stats;
+    }
+
+    public AttendanceSession getSession(String sessionId) {
+        return sessionRepo.findById(sessionId).orElse(null);
+    }
+
+    public List<AttendanceSession> getClassActiveSessions(String className) {
+        return sessionRepo.findByClassNameAndStatus(className, "ACTIVE");
+    }
+}
